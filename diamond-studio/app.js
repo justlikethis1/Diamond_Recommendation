@@ -1,585 +1,692 @@
-const photos = {};
-const pages = ["home", "choice", "terminal", "fair", "dip", "photos", "preferences", "lifestyle", "results", "recommendations", "market"];
-const journey = document.querySelector("#journey");
-const privacyConsent = document.querySelector("#privacy-consent");
-const error = document.querySelector("#form-error");
-let reportReady = false;
-let profileReady = false;
-let profileSnapshot = null;
-let revision = 0;
+const pages = ["home", "choice", "discover", "find", "recommendations", "terminal", "gemid", "inventory", "photos", "preferences", "lifestyle", "results"];
+const consent = document.querySelector("#privacy-consent");
+const styles = { minimal: "简约", romantic: "浪漫", bold: "个性", unknown: "尚未分类" };
+const categories = { ring: "戒指", necklace: "项链", earrings: "耳饰", unknown: "类型不限" };
+const occasions = { daily: "日常通勤", special: "纪念时刻", social: "聚会出游", unknown: "场合不限" };
+const metals = { gold: "暖金色", rose: "玫瑰金", silver: "银白色", unknown: "金属色不限" };
+const textures = { smooth: "光洁", organic: "有机曲线", geometric: "几何线条", unknown: "线索不足" };
+let state = null;
 let mode = null;
-let marketEntry = "recommendations";
-let productIndex = 0;
-let productAnimations = [];
-let photoAnalysis = null;
+let selected = [];
+let index = 0;
+let recommendationEntry = "discover";
+let reportReady = false;
+let profile = null;
+let analysis = null;
+let revision = 0;
+let busy = false;
+let exposure = null;
+let pollBusy = false;
+let currentPage = "home";
+let findContext = null;
+const aiCache = new Map();
+const aiPending = new Map();
+const photos = {};
 const deckIndex = { preferences: 0, lifestyle: 0 };
 
-const styles = {
-  minimal: { label: "简约松弛" },
-  romantic: { label: "浪漫精致" },
-  bold: { label: "个性吸睛" }
-};
-const labels = {
-  energy: { quiet: "独处充电", social: "朋友相聚", unknown: "不确定" },
-  pace: { planned: "喜欢计划", spontaneous: "随心而行", unknown: "看情况" },
-  occasion: { daily: "日常通勤", special: "特别时刻", social: "聚会出游", unknown: "未确定" },
-  outfit: { minimal: "简单舒适", romantic: "柔和细腻", bold: "个性亮点", unknown: "说不准" },
-  category: { ring: "戒指", necklace: "项链", earrings: "耳饰", unknown: "类型未确定" },
-  budget: { low: "¥5,000 内", mid: "¥5,000–10,000", high: "¥10,000 以上", unknown: "预算未确定" },
-  metal: { silver: "银白色", gold: "暖金色", rose: "玫瑰金", unknown: "金属色未确定" }
-};
-const ringShapeLabels = { round: "圆形轮廓", elongated: "纵向轮廓", geometric: "几何轮廓" };
-const products = [
-  { category: "ring", name: "微光 · 纤细钻戒", english: "THE DELICATE DIAMOND", price: 3680, image: "/assets/jewelry/delicate-ring.webp", description: "纤细金色戒臂托起一颗清透白钻，轻盈线条让光芒成为主角。", audience: "喜欢低调闪耀、希望日常自在搭配的人。", styles: ["minimal", "romantic"], occasions: ["daily", "special"], metals: ["gold"], scales: ["delicate"] },
-  { category: "ring", name: "晨星 · 玫瑰光环钻戒", english: "THE ROSE HALO", price: 6880, image: "/assets/jewelry/rose-halo-ring.webp", description: "圆形白钻与细密钻石光环相映，玫瑰金戒臂带来柔和暖意。", audience: "喜欢温柔光泽与细腻装饰，适合纪念时刻的人。", styles: ["romantic"], occasions: ["special", "daily"], metals: ["rose"], scales: ["balanced"], shapes: ["round"] },
-  { category: "ring", name: "水光 · 梨形钻戒", english: "THE PEAR HALO", price: 7680, image: "/assets/jewelry/pear-ring.webp", description: "梨形白钻与层叠光环形成流动感，银白色调清亮。", audience: "喜欢柔和曲线与醒目细节，想为特别时刻留一束光的人。", styles: ["romantic", "bold"], occasions: ["special", "social"], metals: ["silver"], scales: ["statement"], shapes: ["elongated"] },
-  { category: "ring", name: "暖昼 · 金色钻戒", english: "THE GOLDEN LIGHT", price: 8980, image: "/assets/jewelry/gold-princess-ring.webp", description: "暖金色戒臂托起方形白钻，利落轮廓与温暖光泽相遇。", audience: "偏爱暖金色与清晰线条，喜欢现代简约风格的人。", styles: ["minimal", "bold"], occasions: ["daily", "special"], metals: ["gold"], scales: ["delicate", "balanced"], shapes: ["geometric"] },
-  { category: "necklace", name: "星点 · 钻石项链", english: "THE LITTLE SPARK", price: 4280, image: "/assets/jewelry/solitaire-necklace.webp", description: "金色细链与单颗圆形白钻轻落颈间，呈现柔和、轻盈的光点。", audience: "偏爱温柔简约、想为通勤穿搭增添细节的人。", styles: ["minimal", "romantic"], occasions: ["daily", "special"], scales: ["delicate"] },
-  { category: "earrings", name: "晨露 · 钻石耳饰", english: "THE LIGHT STUDS", price: 2880, image: "/assets/jewelry/diamond-studs.webp", description: "成对圆形白钻点亮耳畔，银白色底托轻巧，不喧宾夺主。", audience: "喜欢轻巧点缀、在日常与聚会间自在切换的人。", styles: ["minimal", "bold"], occasions: ["daily", "social"], scales: ["delicate"] },
-  { category: "ring", name: "轨迹 · 造型钻戒", english: "THE SIGNATURE RING", price: 12800, image: "/assets/jewelry/geometric-ring.webp", description: "方形白钻与建筑感暖金色宽戒臂相映，呈现醒目的现代感。", audience: "喜欢有辨识度的设计、愿意用细节表达个性的人。", styles: ["bold", "romantic"], occasions: ["special", "social"], metals: ["gold"], scales: ["statement"], shapes: ["geometric"] },
-  { category: "necklace", name: "心语 · 钻石吊坠", english: "THE SOFT PENDANT", price: 7280, image: "/assets/jewelry/halo-necklace.webp", description: "圆形白钻与细密光环相映，玫瑰金细链留住值得纪念的闪耀。", audience: "偏爱浪漫细节、为特别时刻寻找心意的人。", styles: ["romantic", "bold"], occasions: ["special", "social"], scales: ["balanced"] },
-  { category: "earrings", name: "流光 · 线条耳饰", english: "THE GLOW EARRINGS", price: 5980, image: "/assets/jewelry/diamond-drops.webp", description: "三颗白钻沿银白色线条垂落，成对耳饰为造型带来灵动的节奏。", audience: "喜欢现代线条、想为聚会造型加入亮点的人。", styles: ["bold", "minimal"], occasions: ["social", "special"], scales: ["balanced", "statement"] }
-];
-
+function notify(message) { document.querySelector("#system-notice").textContent = message; }
+function money(value) { return `¥${Number(value).toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`; }
+function sourceLabel() { return "样例商品 / 样例条款"; }
+async function api(url, payload, timeoutMs = 12000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, { method: payload ? "POST" : "GET", signal: controller.signal,
+      ...(payload ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) } : {}) });
+    if (!response.headers.get("Content-Type")?.includes("application/json")) throw new Error(`服务返回非 JSON 数据（HTTP ${response.status}）。`);
+    const result = await response.json();
+    if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : `请求失败（HTTP ${response.status}）。`);
+    return result;
+  } catch (problem) {
+    if (problem.name === "AbortError") throw new Error("请求超时，请重试。");
+    throw problem;
+  } finally { clearTimeout(timer); }
+}
+function features(product) {
+  return [...product.styles.map((value) => `style:${value}`), ...(product.metals || []).map((value) => `metal:${value}`),
+    `texture:${product.texture || "unknown"}`, ...product.occasions.map((value) => `occasion:${value}`)];
+}
+function featureLabel(key) {
+  const [field, value] = key.split(":");
+  return ({ style: styles, metal: metals, texture: textures, occasion: occasions })[field]?.[value] || value;
+}
+function renderGemId() {
+  const entries = Object.entries(state.taste.weights).filter(([, weight]) => weight > 0).sort((a, b) => b[1] - a[1]);
+  document.querySelector("#gemid-summary").textContent = entries.length
+    ? `${state.taste.signal_count} 次偏好信号中，你更常选择：${entries.slice(0, 6).map(([key]) => featureLabel(key)).join("、")}。风格可以不止一种。`
+    : "还没有偏好信号。去 Discover 喜欢或收藏几件设计，这张卡会随选择更新。";
+  document.querySelector("#gemid-tags").replaceChildren(...entries.map(([key, weight]) => {
+    const item = document.createElement("span"); item.textContent = `${featureLabel(key)} · ${weight}`; return item;
+  }));
+  const reserved = state.products.filter((product) => product.reserved);
+  document.querySelector("#my-reservations").replaceChildren(...reserved.map((product) => {
+    const tile = document.createElement("a"); tile.className = "reservation-tile"; tile.href = invitationUrl(product);
+    const image = document.createElement("img"); image.src = product.image; image.alt = product.name;
+    const title = document.createElement("strong"); title.textContent = product.name;
+    const info = document.createElement("span"); info.textContent = `${product.quantity} / ${product.case_size} 份 · 暂定 ${money(product.current_price)} · 继续查看 ↗`;
+    tile.append(image, title, info); return tile;
+  }));
+  if (!reserved.length) document.querySelector("#my-reservations").textContent = "还没有演示预订。找到喜欢的设计后，可以免费预订并邀请朋友。";
+  updateAIViews();
+}
+function invitationUrl(product) {
+  const url = new URL("/", location.origin);
+  url.searchParams.set("item", product.id); url.hash = "home"; return url.href;
+}
+function invitedProduct() { return state?.products.find((product) => product.id === new URL(location.href).searchParams.get("item")); }
+function openInvitation(product) {
+  setMode("discover"); recommendationEntry = "discover"; reportReady = true;
+  renderSelection([{ ...product, reasons: ["朋友邀请的同款设计", "按同一 SKU 共同预订"] }]);
+  document.querySelector("#recommendation-title").textContent = product.name;
+  document.querySelector("#recommendation-summary").textContent = "朋友的邀请已经送到。免费演示预订，同款人数达到样例箱规后解锁价格；未付款、未发货。";
+  location.hash = "recommendations";
+}
+function renderDrops(container, products, interactive) {
+  container.replaceChildren(...state.themes.filter((theme) => products.some((product) => product.styles[0] === theme.id)).map((theme) => {
+    const members = products.filter((product) => product.styles[0] === theme.id);
+    const card = document.createElement("article");
+    card.className = `drop-card drop-${theme.id}`;
+    card.dataset.dropId = theme.id;
+    card.innerHTML = '<div class="drop-collage"></div><div class="drop-card-copy"><span class="eyebrow"></span><h2></h2><p></p><small></small><div class="drop-card-bottom"><span></span></div></div>';
+    members.slice(0, 3).forEach((product) => {
+      const image = document.createElement("img"); image.src = product.image; image.alt = product.name; card.querySelector(".drop-collage").append(image);
+    });
+    card.querySelector(".eyebrow").textContent = `${theme.subtitle} / ${members.length} 款`;
+    card.querySelector("h2").textContent = theme.name;
+    card.querySelector("p").textContent = theme.copy;
+    card.querySelector("small").textContent = `规则分组 · 固定样例标签 · ${theme.audience}`;
+    card.querySelector(".drop-card-bottom span").textContent = `${members.reduce((sum, product) => sum + product.quantity, 0)} 份共享预订`;
+    if (interactive) {
+      const button = document.createElement("button"); button.className = "text-button"; button.type = "button"; button.dataset.drop = theme.id; button.textContent = "探索这一 Drop ↗";
+      button.addEventListener("click", () => {
+        cancelAnalysis(); profile = null; recommendationEntry = "discover"; reportReady = true;
+        renderSelection(members.map((product) => ({ ...product, reasons: [`属于 ${theme.name}`, `主风格：${styles[theme.id]}`] })));
+        document.querySelector("#recommendation-title").textContent = `${theme.name} · ${theme.subtitle}`;
+        document.querySelector("#recommendation-summary").textContent = theme.copy;
+        location.hash = "recommendations";
+      });
+      card.querySelector(".drop-card-bottom").append(button);
+    }
+    return card;
+  }));
+}
+function renderInventory() {
+  document.querySelector("#inventory-count").textContent = `当前库存 / ${state.products.length} 款`;
+  document.querySelector("#inventory-products").replaceChildren(...state.products.map((product) => {
+    const item = document.createElement("label"); item.className = "inventory-item";
+    item.innerHTML = '<input type="checkbox" checked><img><span></span><small></small>';
+    item.querySelector("input").value = product.id;
+    item.querySelector("img").src = product.image; item.querySelector("img").alt = product.name;
+    item.querySelector("span").textContent = product.name;
+    item.querySelector("small").textContent = `${styles[product.styles[0]]} · 固定标签 · ${sourceLabel(product)}`;
+    return item;
+  }));
+  document.querySelector("#inventory-source").textContent = "固定样例数据 · 计数从零开始";
+}
+function applyState(next) {
+  if (!next || !Array.isArray(next.products) || !Array.isArray(next.themes) || !next.taste || typeof next.taste.weights !== "object" || !Number.isInteger(next.revision)) throw new Error("共享库存响应格式无效。");
+  const changed = state && state.revision !== next.revision;
+  if (!state || state.consent !== next.consent) consent.checked = next.consent;
+  state = next;
+  if (changed) {
+    aiCache.clear(); findContext = null;
+    reportReady = false; profile = null; selected = []; exposure = null; cancelAnalysis(); revision += 1;
+    document.querySelector("#inventory-output").hidden = true;
+    renderInventory(); renderDrops(document.querySelector("#discover-drops"), next.products, true);
+    if (["recommendations", "terminal", "results"].includes(currentPage)) location.hash = mode === "find" ? "find" : "discover";
+  } else {
+    document.querySelectorAll("#discover-drops [data-drop-id]").forEach((card) => {
+      const count = next.products.filter((product) => product.styles[0] === card.dataset.dropId).reduce((sum, product) => sum + product.quantity, 0);
+      card.querySelector(".drop-card-bottom span").textContent = `${count} 份共享预订`;
+    });
+  }
+  const invited = invitedProduct(), notice = document.querySelector("#invite-notice");
+  const hasInvitation = new URL(location.href).searchParams.has("item");
+  notice.hidden = !hasInvitation;
+  if (hasInvitation) notice.textContent = invited
+    ? `朋友邀请你一起预订「${invited.name}」：当前 ${invited.quantity} / ${invited.case_size} 份，暂定 ${money(invited.current_price)}。确认说明后即可查看。`
+    : "邀请中的设计不存在，请核对链接；你仍可以正常浏览其他样例设计。";
+  document.querySelector("#start-button").innerHTML = invited ? "查看朋友的邀请 <span>↗</span>" : "选择我的体验 <span>↗</span>";
+  renderGemId(); updateProductControls();
+}
+function setMode(nextMode) {
+  findContext = null;
+  mode = nextMode; profile = null; reportReady = false; selected = []; exposure = null; cancelAnalysis(); revision += 1;
+  deckIndex.preferences = 0; deckIndex.lifestyle = 0;
+}
 function showPage() {
+  if (!state) return;
   let page = location.hash.slice(1) || "home";
-  if (page === "insights") {
-    location.replace("#results");
-    return;
-  }
-  if (!pages.includes(page)) page = "home";
-  if (page !== "home" && !privacyConsent.checked) {
-    location.replace("#home");
-    return;
-  }
-  if (!["home", "choice"].includes(page) && !mode) {
-    location.replace("#choice");
-    return;
-  }
-  if (["terminal", "fair", "dip"].includes(page) && mode !== "his") {
-    location.replace("#photos");
-    return;
-  }
-  if (page === "results" && !profileReady) {
-    location.replace("#lifestyle");
-    return;
-  }
-  if (["recommendations", "terminal", "fair", "dip", "market"].includes(page) && !reportReady) {
-    location.replace(profileReady ? "#results" : "#lifestyle");
-    return;
-  }
-  if (page === "recommendations" && mode === "his") {
-    location.replace("#terminal");
-    return;
-  }
-  document.querySelectorAll("[data-page]").forEach((section) => {
-    section.hidden = section.dataset.page !== page;
-  });
-  document.body.dataset.mode = ["home", "choice"].includes(page) ? "" : mode;
-  document.querySelector("#terminal-ticker").hidden = mode !== "his" || !reportReady || ["home", "choice"].includes(page);
-  document.querySelector("#switch-mode").hidden = !mode || ["home", "choice"].includes(page);
-  document.querySelector("#photos-back").href = "#choice";
-  const resultsNext = document.querySelector("#results-next");
-  resultsNext.href = mode === "his" ? "#terminal" : "#recommendations";
-  resultsNext.removeAttribute("aria-disabled");
-  resultsNext.firstChild.textContent = mode === "his" ? "查看推荐与行情 " : "看看推荐首饰 ";
-  document.querySelector(mode === "his" ? "#terminal-product-slot" : "#recommendation-product-slot").append(document.querySelector("#product-display"));
-  updateProduct();
-  document.querySelector("#market-back").href = `#${marketEntry === "terminal" && mode === "his" ? "terminal" : "recommendations"}`;
-  updateDeck("preferences");
-  updateDeck("lifestyle");
+  if (["market", "fair", "dip"].includes(page)) { location.replace(mode === "find" && reportReady ? "#terminal" : "#choice"); return; }
+  if (page === "insights") { location.replace("#results"); return; }
+  if (!pages.includes(page)) { location.replace("#home"); return; }
+  if (!["home", "inventory"].includes(page) && !state.consent) { location.replace("#home"); return; }
+  if (!["home", "inventory", "choice"].includes(page) && !mode) { location.replace("#choice"); return; }
+  if (["find", "discover"].includes(page) && page !== mode) setMode(page);
+  if (page === "results" && !profile) { location.replace("#lifestyle"); return; }
+  if (["recommendations", "terminal"].includes(page) && !reportReady) { location.replace(profile ? "#results" : mode === "find" ? "#find" : "#discover"); return; }
+  if (page === "recommendations" && mode === "find") { location.replace("#terminal"); return; }
+  if (page === "terminal" && mode !== "find") { location.replace("#recommendations"); return; }
+  if (currentPage !== page) exposure = null;
+  if (page === "photos") findContext = null;
+  currentPage = page;
+  document.querySelectorAll("[data-page]").forEach((section) => { section.hidden = section.dataset.page !== page; });
+  document.body.dataset.mode = ["home", "choice", "inventory"].includes(page) ? "" : mode;
+  document.querySelector("#switch-mode").hidden = !mode || ["home", "choice", "inventory"].includes(page);
+  document.querySelector("#gemid-back").href = mode === "find" ? "#find" : "#discover";
+  document.querySelector("#photos-back").href = mode === "find" ? "#find" : "#discover";
+  document.querySelector("#recommendations-back").href = recommendationEntry === "results" ? "#results" : "#discover";
+  document.querySelector("#terminal-back").href = recommendationEntry === "results" ? "#results" : "#find";
+  document.querySelector("#results-next").href = mode === "find" ? "#terminal" : "#recommendations";
+  const display = document.querySelector("#product-display");
+  display.hidden = !["recommendations", "terminal"].includes(page);
+  document.querySelector(mode === "find" ? "#terminal-product-slot" : "#recommendation-product-slot").append(display);
+  updateDeck("preferences"); updateDeck("lifestyle"); updateProductControls(); updateAnalysisStatus();
+  if (page === "inventory") refreshDashboard();
+  const heading = document.querySelector(`[data-page="${page}"] h1`);
+  if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
   window.scrollTo(0, 0);
-  document.title = `${{ home: "找到属于你的光", choice: "选择体验", terminal: "钻石行情终端", fair: "报价参考分", dip: "下跌提醒", photos: "分享照片", preferences: "珠宝偏好", lifestyle: "认识你", results: "你的风格画像", recommendations: "推荐首饰", market: "价格走势" }[page]} | ÉCLAT`;
+  document.title = `${{ home: "让好设计被看见", choice: "选择购物意图", discover: "Discover", find: "Find", inventory: "供应商工作台", gemid: "GEM ID", terminal: "匹配与整箱价格", recommendations: "主题设计", photos: "可选照片", preferences: "珠宝偏好", lifestyle: "生活场景", results: "匹配报告" }[page]} | GEMDROP`;
 }
-
-function updateDeck(page) {
-  const section = document.querySelector(`[data-page="${page}"]`);
-  const questions = [...section.querySelectorAll(".question-card fieldset")];
-  const controls = section.querySelector(".deck-controls");
-  controls.hidden = false;
-  questions.forEach((question, index) => { question.hidden = index !== deckIndex[page]; });
-  controls.querySelector("[data-deck-status]").textContent = `${deckIndex[page] + 1} / ${questions.length}${mode === "her" ? " · 左右滑动切换" : " · 逐题选择"}`;
-  controls.querySelector('[data-deck-action="previous"]').disabled = deckIndex[page] === 0;
-  controls.querySelector('[data-deck-action="next"]').disabled = deckIndex[page] === questions.length - 1;
-  section.querySelector(".deck-finish").hidden = deckIndex[page] !== questions.length - 1;
+const exposureObserver = new IntersectionObserver((entries) => {
+  if (entries.some((entry) => entry.isIntersecting && entry.target.dataset.stackPosition === "0")) ensureShown();
+}, { threshold: 0.25 });
+function activeProduct() { return state?.products.find((product) => product.id === selected[index]?.id); }
+async function ensureShown() {
+  const product = activeProduct();
+  if (!product || !["recommendations", "terminal"].includes(currentPage)) return false;
+  if (exposure?.productId === product.id) return exposure.promise;
+  const task = { productId: product.id, id: crypto.randomUUID().replaceAll("-", ""), promise: null };
+  exposure = task;
+  task.promise = api("/api/commerce/events", { product_id: product.id, exposure_id: task.id, type: "shown" })
+    .then(() => true).catch((problem) => { notify(`曝光记录失败：${problem.message}`); if (exposure === task) exposure = null; return false; });
+  return task.promise;
 }
-
-function moveDeck(page, direction) {
-  const count = document.querySelectorAll(`[data-page="${page}"] .question-card fieldset`).length;
-  deckIndex[page] = Math.max(0, Math.min(count - 1, deckIndex[page] + direction));
-  updateDeck(page);
-}
-
-window.addEventListener("hashchange", showPage);
-showPage();
-
-document.querySelector("#start-form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  if (privacyConsent.checked) location.hash = "choice";
-});
-document.querySelectorAll("[data-mode-choice]").forEach((button) => {
-  button.addEventListener("click", () => {
-    if (mode !== button.dataset.modeChoice) {
-      mode = button.dataset.modeChoice;
-      reportReady = false;
-      profileReady = false;
-      revision += 1;
-      deckIndex.preferences = 0;
-      deckIndex.lifestyle = 0;
-    }
-    location.hash = "photos";
-  });
-});
-document.querySelectorAll("[data-market-entry]").forEach((link) => {
-  link.addEventListener("click", () => { marketEntry = link.dataset.marketEntry; });
-});
-privacyConsent.addEventListener("change", () => {
-  reportReady = false;
-  profileReady = false;
-  revision += 1;
-  if (!privacyConsent.checked) invalidatePhotoAnalysis();
-});
-
-journey.addEventListener("change", () => { reportReady = false; profileReady = false; revision += 1; });
-for (const page of ["preferences", "lifestyle"]) {
-  const section = document.querySelector(`[data-page="${page}"]`);
-  section.querySelectorAll("[data-deck-action]").forEach((button) => {
-    button.addEventListener("click", () => moveDeck(page, button.dataset.deckAction === "next" ? 1 : -1));
-  });
-  const card = section.querySelector(".question-card");
-  card.addEventListener("change", (event) => {
-    if (mode === "her" && event.target.matches('input[type="radio"]')) moveDeck(page, 1);
-  });
-  let start = null;
-  let suppressClick = false;
-  card.addEventListener("pointerdown", (event) => {
-    if (mode === "her") start = { x: event.clientX, y: event.clientY };
-  });
-  card.addEventListener("pointerup", (event) => {
-    if (!start || mode !== "her") return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
-    start = null;
-    if (Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy)) {
-      suppressClick = true;
-      moveDeck(page, dx < 0 ? 1 : -1);
-      setTimeout(() => { suppressClick = false; }, 0);
-    }
-  });
-  card.addEventListener("pointercancel", () => { start = null; });
-  card.addEventListener("click", (event) => {
-    if (suppressClick) { event.preventDefault(); event.stopPropagation(); }
-  }, true);
-}
-
-const referencePrice = 3957;
-const previousPrice = 3987;
-const offerPrice = document.querySelector("#offer-price");
-offerPrice.addEventListener("input", () => {
-  const score = document.querySelector("#fair-score");
-  const explanation = document.querySelector("#score-explanation");
-  if (!offerPrice.value) {
-    score.textContent = "— / 100";
-    explanation.textContent = "填写报价后，与下方快照比较。";
-    return;
-  }
-  const value = Number(offerPrice.value);
-  if (!Number.isFinite(value) || value < 1 || value > 1000000) {
-    score.textContent = "— / 100";
-    explanation.textContent = "请输入 1 至 1,000,000 美元的有效报价。";
-    return;
-  }
-  const difference = (value / referencePrice - 1) * 100;
-  const points = Math.max(0, Math.min(100, Math.round(50 - difference / 2)));
-  score.textContent = `${points} / 100`;
-  const comparison = difference === 0 ? "报价与参考价相同" : `报价较参考价${difference < 0 ? "低" : "高"} ${Math.abs(difference).toFixed(1)}%`;
-  explanation.textContent = `${comparison}；参考价得 50 分，低 1% 加 0.5 分（限 0–100）。`;
-});
-const dipThreshold = document.querySelector("#dip-threshold");
-function updateDip() {
-  const change = (previousPrice - referencePrice) / previousPrice * 100;
-  const triggered = change >= Number(dipThreshold.value);
-  document.querySelector("#dip-status").textContent = triggered ? "阈值已达到" : "阈值未达到";
-  document.querySelector("#dip-explanation").textContent = `12 月快照较 11 月下降约 ${change.toFixed(2)}%，仅作历史快照比较。`;
-}
-dipThreshold.addEventListener("change", updateDip);
-updateDip();
-
-function updateProduct() {
-  productAnimations.forEach((animation) => animation.cancel());
-  productAnimations = [];
-  document.querySelectorAll("#products .is-leaving").forEach((card) => card.classList.remove("is-leaving"));
+function updateProductControls() {
   const cards = [...document.querySelectorAll("#products article")];
-  if (!cards.length) {
-    document.querySelector("#product-status").textContent = "0 / 0";
-    document.querySelector("#product-prev").disabled = true;
-    document.querySelector("#product-next").disabled = true;
-    return;
-  }
-  cards.forEach((card, index) => {
-    const position = (index - productIndex + cards.length) % cards.length;
-    card.hidden = mode !== "her" && position !== 0;
-    card.dataset.stackPosition = position;
-    card.setAttribute("aria-hidden", position !== 0 ? "true" : "false");
+  cards.forEach((card, position) => {
+    const stack = (position - index + cards.length) % cards.length;
+    card.dataset.stackPosition = stack; card.hidden = mode !== "discover" && stack !== 0;
+    card.setAttribute("aria-hidden", stack === 0 ? "false" : "true");
   });
-  document.querySelector("#product-status").textContent = `${productIndex + 1} / ${cards.length}`;
-  document.querySelector("#product-prev").disabled = productIndex === 0;
-  document.querySelector("#product-next").disabled = productIndex >= cards.length - 1;
+  document.querySelector("#product-status").textContent = `${cards.length ? index + 1 : 0} / ${cards.length}`;
+  document.querySelector("#product-prev").disabled = busy || !cards.length || index === 0;
+  document.querySelector("#product-next").disabled = busy || !cards.length || index === cards.length - 1;
+  const product = activeProduct();
+  document.querySelectorAll("[data-interest]").forEach((button) => { button.disabled = busy || !product; });
+  const reserve = document.querySelector("#reserve-product");
+  reserve.disabled = busy || !product || (product.expired && !product.reserved);
+  reserve.textContent = product?.reserved ? "取消预订" : "免费预订";
+  document.querySelector("#invite-friends").disabled = !product || busy;
+  document.querySelector("#reservation-progress").textContent = product
+    ? `${product.quantity} / ${product.case_size} 份 · ${product.quantity >= product.case_size ? "足够至少一箱" : "等待整箱"} · ${sourceLabel(product)}` : "没有可预订的设计";
+  document.querySelector("#price-tiers").replaceChildren(...(product?.tiers || []).map((tier) => {
+    const tag = document.createElement("span"); tag.textContent = `${tier.quantity} 份 → ${money(tier.price)}`; return tag;
+  }));
+  document.querySelector("#supplier-deadline").textContent = product?.deadline
+    ? `${product.expired ? "已截止" : "供应商截止"}：${new Date(product.deadline).toLocaleString("zh-CN")}`
+    : "供应商未提供截止时间 · 不设置倒计时";
+  if (product) {
+    const card = cards[index]; card.querySelector(".product-bottom strong").textContent = money(product.current_price);
+    document.querySelector("#catalog-source").textContent = `${sourceLabel(product)}。当前价格按人数暂定，可随取消回升；未付款、未锁价、未发货。${product.days_in_stock === null ? "" : `库存天数：供应商填写 ${product.days_in_stock} 天（未核验）。`}`;
+  }
+  exposureObserver.disconnect();
+  if (cards[index] && ["recommendations", "terminal"].includes(currentPage)) exposureObserver.observe(cards[index]);
+}
+function renderSelection(items) {
+  selected = items; index = 0; exposure = null;
+  document.querySelector("#product-empty").hidden = items.length > 0;
+  document.querySelector("#product-empty").textContent = "当前库存没有符合条件的设计，请返回调整预算或类型。不使用超预算兜底。";
+  document.querySelector("#reservation-feedback").textContent = "免费预订可取消；每个匿名浏览器每款一份。兴趣信号与预订分开记录。";
+  document.querySelector("#products").replaceChildren(...items.map((product) => {
+    const card = document.createElement("article"); card.dataset.productId = product.id; card.dataset.category = product.category; card.dataset.price = product.price;
+    card.innerHTML = '<div class="product-image" role="img"><span class="product-badge"></span></div><div class="product-info"><span class="product-type"></span><h3></h3><div class="product-description"><span class="product-detail-label">设计美感</span><p class="design-description"></p><span class="product-detail-label">搭配方向</span><p class="design-audience"></p><span class="product-reason"></span></div><div class="product-bottom"><strong></strong><span>当前暂定价格</span></div></div>';
+    card.querySelector(".product-image").style.backgroundImage = `url("${product.image}")`; card.querySelector(".product-image").setAttribute("aria-label", product.name);
+    card.querySelector(".product-badge").textContent = "DEMO DESIGN";
+    card.querySelector(".product-type").textContent = product.english; card.querySelector("h3").textContent = product.name;
+    card.querySelector(".design-description").textContent = product.description; card.querySelector(".design-audience").textContent = product.audience;
+    card.querySelector(".product-reason").textContent = `匹配依据：${product.reasons.join("、")}`;
+    card.querySelector(".product-bottom strong").textContent = money(product.current_price);
+    return card;
+  }));
+  updateProductControls();
 }
 function moveProduct(direction, dragX = 0) {
-  const cards = [...document.querySelectorAll("#products article")];
-  const nextIndex = Math.max(0, Math.min(cards.length - 1, productIndex + direction));
-  if (nextIndex === productIndex || !cards.length) return;
-  const outgoing = cards[productIndex];
-  productIndex = nextIndex;
-  updateProduct();
-  if (mode !== "her" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-  const incoming = cards[productIndex];
-  outgoing.classList.add("is-leaving");
-  const exit = outgoing.animate([
-    { transform: `translateX(${dragX}px) rotate(${dragX / 30}deg)`, opacity: 1 },
-    { transform: `translateX(${direction * -110}%) rotate(${direction * -8}deg)`, opacity: 0 }
-  ], { duration: 360, easing: "cubic-bezier(.22,.7,.25,1)" });
-  exit.onfinish = () => outgoing.classList.remove("is-leaving");
-  const enter = incoming.animate([
-    { transform: `translateX(${direction * 18}px) scale(.97)`, opacity: .8 },
-    { transform: "translateX(0) scale(1)", opacity: 1 }
-  ], { duration: 360, easing: "cubic-bezier(.22,.7,.25,1)" });
-  productAnimations = [exit, enter];
-}
-document.querySelector("#product-prev").addEventListener("click", () => moveProduct(-1));
-document.querySelector("#product-next").addEventListener("click", () => moveProduct(1));
-let productSwipeStart = null;
-const productDeck = document.querySelector("#products");
-productDeck.addEventListener("pointerdown", (event) => {
-  if (mode !== "her" || !event.isPrimary || event.button !== 0 || productDeck.children.length < 2) return;
-  if (productAnimations.length) updateProduct();
-  const card = productDeck.querySelector('[data-stack-position="0"]');
-  if (!card) return;
-  productSwipeStart = { x: event.clientX, y: event.clientY, pointerId: event.pointerId, card, dragging: false };
-  productDeck.setPointerCapture(event.pointerId);
-});
-productDeck.addEventListener("pointermove", (event) => {
-  if (!productSwipeStart || event.pointerId !== productSwipeStart.pointerId) return;
-  const dx = event.clientX - productSwipeStart.x;
-  const dy = event.clientY - productSwipeStart.y;
-  if (!productSwipeStart.dragging && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
-    productSwipeStart.dragging = true;
-    productSwipeStart.card.classList.add("is-dragging");
+  const next = Math.max(0, Math.min(selected.length - 1, index + direction));
+  if (next === index) return;
+  const old = document.querySelector('#products article[data-stack-position="0"]');
+  index = next; exposure = null; updateProductControls();
+  const card = document.querySelector('#products article[data-stack-position="0"]');
+  if (mode === "discover" && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    card.animate([{ transform: `translateX(${dragX || direction * 24}px) scale(.97)`, opacity: .6 }, { transform: "none", opacity: 1 }], { duration: 300, easing: "ease-out" });
   }
-  if (productSwipeStart.dragging) {
-    const offset = Math.max(-180, Math.min(180, dx));
-    productSwipeStart.card.style.setProperty("--drag-x", `${offset}px`);
-    productSwipeStart.card.style.setProperty("--drag-rotation", `${offset / 30}deg`);
-  }
-});
-productDeck.addEventListener("pointerup", (event) => {
-  if (!productSwipeStart || event.pointerId !== productSwipeStart.pointerId) return;
-  const dx = event.clientX - productSwipeStart.x;
-  const dy = event.clientY - productSwipeStart.y;
-  const { card, dragging } = productSwipeStart;
-  productSwipeStart = null;
-  card.classList.remove("is-dragging");
-  card.style.removeProperty("--drag-x");
-  card.style.removeProperty("--drag-rotation");
-  if (dragging && Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy)) moveProduct(dx < 0 ? 1 : -1, Math.max(-180, Math.min(180, dx)));
-});
-function cancelProductSwipe(event) {
-  if (!productSwipeStart || event.pointerId !== productSwipeStart.pointerId) return;
-  productSwipeStart.card.classList.remove("is-dragging");
-  productSwipeStart.card.style.removeProperty("--drag-x");
-  productSwipeStart.card.style.removeProperty("--drag-rotation");
-  productSwipeStart = null;
+  if (old) { old.style.removeProperty("--drag-x"); old.style.removeProperty("--drag-rotation"); old.classList.remove("is-dragging"); }
 }
-productDeck.addEventListener("pointercancel", cancelProductSwipe);
-productDeck.addEventListener("lostpointercapture", cancelProductSwipe);
-
-function updatePhotoAnalysisStatus() {
-  document.querySelectorAll(".photo-analysis-status").forEach((status) => {
-    status.hidden = !photoAnalysis;
-    if (!photoAnalysis) return;
-    const message = {
-      pending: location.hash === "#results"
-        ? "照片正在分析，请稍等。你可以先阅读问卷画像。"
-        : "照片正在后台分析，你可以继续答题。",
-      ready: "照片分析已完成，将结合问卷生成推荐。",
-      error: `照片分析失败：${photoAnalysis.error}`
-    }[photoAnalysis.state];
-    status.querySelector("span").textContent = message;
-    status.querySelector("button").hidden = photoAnalysis.state !== "error";
+async function interest(kind, advance = true, dragX = 0) {
+  if (busy) return;
+  const product = activeProduct(); if (!product) return;
+  busy = true; updateProductControls();
+  try {
+    if (!await ensureShown()) return;
+    const task = exposure;
+    const result = await api("/api/commerce/events", { product_id: product.id, exposure_id: task.id, type: kind });
+    state.taste = result.taste; renderGemId();
+    notify(kind === "saved" ? "收藏已记录，它不是预订。" : kind === "right" ? "喜欢已记录，偏好统计已更新。" : "跳过已记录，偏好统计已更新。");
+    if (advance && activeProduct()?.id === product.id && exposure === task) moveProduct(1, dragX);
+  } catch (problem) { notify(problem.message); }
+  finally { busy = false; updateProductControls(); }
+}
+function rank(answers, vision = null) {
+  const style = answers.style !== "unknown" ? answers.style : answers.outfit || "unknown";
+  return state.products.filter((product) => (answers.category === "unknown" || product.category === answers.category) &&
+    (answers.maxBudget === undefined || product.price <= answers.maxBudget) &&
+    (answers.budget === undefined || answers.budget === "unknown" || (answers.budget === "low" ? product.price <= 5000 : answers.budget === "mid" ? product.price > 5000 && product.price <= 10000 : product.price > 10000)))
+    .map((product, order) => {
+      let score = 0; const reasons = [];
+      if (answers.category !== "unknown") reasons.push(`所选${categories[answers.category]}`);
+      if (answers.maxBudget !== undefined || answers.budget && answers.budget !== "unknown") reasons.push("未解锁价格符合预算");
+      if (product.styles.includes(style) && style !== "unknown") { score += 3; reasons.push(`呼应${styles[style]}偏好`); }
+      if (product.occasions.includes(answers.occasion) && answers.occasion !== "unknown") { score += 2; reasons.push(`适合${occasions[answers.occasion]}`); }
+      if (product.metals.includes(answers.metal) && answers.metal !== "unknown") { score += 4; reasons.push(`呼应${metals[answers.metal]}`); }
+      const preferences = features(product).filter((key) => state.taste.weights[key] > 0);
+      score += preferences.reduce((sum, key) => sum + Math.min(3, state.taste.weights[key]), 0);
+      if (preferences.length) reasons.push(`你较常选择${preferences.slice(0, 3).map(featureLabel).join("、")}`);
+      if (vision) {
+        if (vision.style !== "unknown" && product.styles.includes(vision.style)) { score += 1; reasons.push("呼应照片可见风格"); }
+        if (vision.design_scale !== "unknown" && product.scales.includes(vision.design_scale)) { score += 2; reasons.push("呼应照片搭配分量"); }
+        if (vision.ring_shape !== "unknown" && product.shapes?.includes(vision.ring_shape)) { score += 3; reasons.push("呼应手部轮廓灵感"); }
+      }
+      if (!reasons.length) reasons.push("自由探索当前库存");
+      return { ...product, score, order, reasons };
+    }).sort((a, b) => b.score - a.score || a.order - b.order);
+}
+function parseFind() {
+  const answers = { ...Object.fromEntries(new FormData(document.querySelector("#find-form"))), metal: "unknown", outfit: "unknown" };
+  const query = document.querySelector("#find-query").value.trim();
+  if (/\$|美元|港币|\b(?:usd|hkd)\b/i.test(query)) throw new Error("当前库存只接受人民币预算，不自动换算 HK$ 或美元。");
+  const budgetQuery = query.replace(/\d{1,3}(?:,\d{3})+(?!\d)/g, (number) => number.replaceAll(",", ""));
+  const matches = [...budgetQuery.matchAll(/(?:预算|上限|budget)\s*[:：]?\s*[¥￥]?\s*([+-]?\d+(?:\.\d+)?)\s*(万|千)?/gi),
+    ...budgetQuery.matchAll(/[¥￥]\s*([+-]?\d+(?:\.\d+)?)\s*(万|千)?/g), ...budgetQuery.matchAll(/([+-]?\d+(?:\.\d+)?)\s*(万|千)?\s*元/g)];
+  const budgets = new Set(matches.map((match) => Number(match[1]) * (match[2] === "万" ? 10000 : match[2] === "千" ? 1000 : 1)));
+  if (budgets.size > 1) throw new Error("检测到不同预算，请只保留一个上限。");
+  if (!budgets.size && /预算|上限|budget|[¥￥]|元/i.test(query)) throw new Error("无法识别文本预算，请使用「预算5000元」或下方选项。");
+  answers.maxBudget = budgets.size ? [...budgets][0] : Number(answers.maxBudget);
+  if (!Number.isSafeInteger(answers.maxBudget) || answers.maxBudget < 1 || answers.maxBudget > 1000000) throw new Error("预算必须是 1–1,000,000 元的整数。");
+  for (const [field, patterns] of [
+    ["category", [["ring", /戒指|钻戒|\bring\b/i], ["necklace", /项链|吊坠|necklace/i], ["earrings", /耳饰|耳环|耳钉|earrings?/i]]],
+    ["style", [["minimal", /简约|极简|minimal/i], ["romantic", /浪漫|温柔|romantic/i], ["bold", /个性|醒目|\bbold\b/i]]],
+    ["occasion", [["special", /生日|纪念|求婚|婚礼|birthday|anniversary/i], ["daily", /日常|通勤|daily/i], ["social", /聚会|出游|party/i]]]
+  ]) {
+    const found = patterns.filter(([, expression]) => expression.test(query));
+    if (found.length > 1) throw new Error(`检测到多个${{ category: "首饰类型", style: "风格", occasion: "场合" }[field]}，请只保留一个或使用选项。`);
+    if (found.length) answers[field] = found[0][0];
+  }
+  return answers;
+}
+async function refreshDashboard() {
+  try {
+    const result = await api("/api/commerce/dashboard");
+    document.querySelector("#dashboard-totals").textContent = `当前演示预订 ${result.reserved} 份 · 未收款、未确认销售`;
+    document.querySelector("#dashboard-rows").replaceChildren(...result.products.map((product) => {
+      const row = document.createElement("tr"); row.dataset.productId = product.id;
+      [product.name + "（样例）", product.shown, product.right,
+        product.want_rate === null ? "—" : `${(product.want_rate * 100).toFixed(1)}%`, product.saved, product.reserved,
+        `${product.reserved}/${product.case_size}${product.threshold_reached ? " · 至少一箱" : ""}`]
+        .forEach((value) => { const cell = document.createElement("td"); cell.textContent = value; row.append(cell); });
+      return row;
+    }));
+    document.querySelector("#dashboard-error").textContent = "";
+  } catch (problem) { document.querySelector("#dashboard-error").textContent = `同步失败：${problem.message}`; }
+}
+const questions = {
+  preferences: [
+    ["category", "想找哪种首饰？", categories], ["style", "喜欢哪种风格？", styles],
+    ["metal", "喜欢什么金属色？", metals], ["budget", "预算大概是？", { low: "5000元内", mid: "5000–10000元", high: "10000元以上", unknown: "预算不限" }]
+  ],
+  lifestyle: [
+    ["energy", "休息日更喜欢？", { quiet: "独处充电", social: "朋友相聚", unknown: "不确定" }],
+    ["pace", "面对新的计划？", { planned: "提前安排", spontaneous: "随心调整", unknown: "看情况" }],
+    ["occasion", "希望陪伴什么场合？", occasions], ["outfit", "日常穿搭更接近？", styles]
+  ]
+};
+for (const page of Object.keys(questions)) {
+  const section = document.querySelector(`[data-page="${page}"]`);
+  section.querySelector(".question-card").replaceChildren(...questions[page].map(([name, title, options]) => {
+    const fieldset = document.createElement("fieldset"); const legend = document.createElement("legend"); legend.textContent = title; fieldset.append(legend);
+    const choices = document.createElement("div"); choices.className = "choices";
+    for (const [value, label] of Object.entries(options)) {
+      const option = document.createElement("label"); const input = document.createElement("input"); input.type = "radio"; input.name = name; input.value = value; input.checked = value === "unknown";
+      const span = document.createElement("span"); span.textContent = label; option.append(input, span); choices.append(option);
+    }
+    fieldset.append(choices); return fieldset;
+  }));
+  section.querySelectorAll("[data-deck-action]").forEach((button) => button.addEventListener("click", () => {
+    deckIndex[page] = Math.max(0, Math.min(3, deckIndex[page] + (button.dataset.deckAction === "next" ? 1 : -1))); updateDeck(page);
+  }));
+  section.querySelector(".question-card").addEventListener("change", () => { if (mode === "discover") { deckIndex[page] = Math.min(3, deckIndex[page] + 1); updateDeck(page); } });
+}
+function updateDeck(page) {
+  const section = document.querySelector(`[data-page="${page}"]`);
+  section.querySelectorAll("fieldset").forEach((fieldset, position) => { fieldset.hidden = position !== deckIndex[page]; });
+  section.querySelector("[data-deck-status]").textContent = `${deckIndex[page] + 1} / 4`;
+  section.querySelector('[data-deck-action="previous"]').disabled = deckIndex[page] === 0;
+  section.querySelector('[data-deck-action="next"]').disabled = deckIndex[page] === 3;
+  section.querySelector(".deck-finish").hidden = deckIndex[page] !== 3;
+}
+function cancelAnalysis() {
+  if (analysis?.status === "pending") analysis.controller.abort();
+  const link = document.querySelector("#results-next");
+  link.removeAttribute("aria-disabled"); link.textContent = "查看匹配设计 →";
+  analysis = null; updateAnalysisStatus();
+}
+function exactObject(value, fields) {
+  return value && typeof value === "object" && !Array.isArray(value) &&
+    Object.keys(value).length === fields.length && fields.every((field) => Object.hasOwn(value, field));
+}
+function validText(value, limit) {
+  return typeof value === "string" && value.trim().length > 0 && Array.from(value.trim()).length <= limit;
+}
+function validPhotoResult(result, kinds) {
+  return exactObject(result, ["schema_version", "observations", "style", "design_scale", "ring_shape", "suggestion"]) && result.schema_version === 1 &&
+    Object.keys(styles).includes(result.style) && ["delicate", "balanced", "statement", "unknown"].includes(result.design_scale) &&
+    ["round", "elongated", "geometric", "unknown"].includes(result.ring_shape) && validText(result.suggestion, 60) &&
+    exactObject(result.observations, ["hand", "face", "body"]) && (kinds.includes("hand") || result.ring_shape === "unknown") &&
+    (kinds.includes("face") || kinds.includes("body") || result.style === "unknown") &&
+    ["hand", "face", "body"].every((kind) => kinds.includes(kind) ? validText(result.observations[kind], 60) : result.observations[kind] === null);
+}
+function updateAnalysisStatus() {
+  document.querySelector("#questionnaire-only").hidden = !analysis || analysis.status === "ready";
+  document.querySelectorAll(".photo-analysis-status").forEach((box) => {
+    box.hidden = !analysis; if (!analysis) return;
+    box.dataset.analysisState = analysis.status;
+    const elapsed = Date.now() - analysis.started;
+    const message = analysis.status === "error" ? `照片分析失败：${analysis.error}` : analysis.status === "ready" ? "照片分析与结构校验已完成。" :
+      elapsed >= 25000 ? "照片分析比预期慢，仍在等待；最多约45秒。可先阅读报告。" : elapsed >= 10000 ? "大模型正在处理照片，请稍等；可继续答题。" : "照片正在后台分析，请稍等；可继续答题或阅读报告。";
+    if (box.querySelector("span").textContent !== message) box.querySelector("span").textContent = message;
+    box.querySelector("button").hidden = analysis.status !== "error";
   });
 }
-
-function invalidatePhotoAnalysis() {
-  if (photoAnalysis?.state === "pending") photoAnalysis.controller.abort();
-  photoAnalysis = null;
-  updatePhotoAnalysisStatus();
-}
-
-function validPhotoResult(result, selectedPhotos) {
-  if (!result || typeof result !== "object" || result.schema_version !== 1 ||
-      !["minimal", "romantic", "bold", "unknown"].includes(result.style) ||
-      !["delicate", "balanced", "statement", "unknown"].includes(result.design_scale) ||
-      !["round", "elongated", "geometric", "unknown"].includes(result.ring_shape) ||
-      typeof result.suggestion !== "string" || !result.suggestion.trim() ||
-      !result.observations || typeof result.observations !== "object") return false;
-  const uploaded = new Set(selectedPhotos.map(([kind]) => kind));
-  if (!uploaded.has("hand") && result.ring_shape !== "unknown") return false;
-  if (!uploaded.has("face") && !uploaded.has("body") && result.style !== "unknown") return false;
-  return ["hand", "face", "body"].every((kind) =>
-    uploaded.has(kind)
-      ? typeof result.observations[kind] === "string" && result.observations[kind].trim().length > 0
-      : result.observations[kind] === null
-  );
-}
-
-function startPhotoAnalysis(retry = false) {
-  const selectedPhotos = Object.entries(photos);
-  if (!selectedPhotos.length || !privacyConsent.checked) return null;
-  if (photoAnalysis && !(retry && photoAnalysis.state === "error")) return photoAnalysis;
-
-  const controller = new AbortController();
-  const task = { controller, state: "pending", error: null, promise: null };
-  photoAnalysis = task;
-  updatePhotoAnalysisStatus();
+function startAnalysis(retry = false) {
+  const kinds = Object.keys(photos); if (!kinds.length || !consent.checked) return null;
+  if (analysis && !(retry && analysis.status === "error")) return analysis;
+  const task = { controller: new AbortController(), started: Date.now(), status: "pending", result: null, error: null, promise: null, timedOut: false };
+  analysis = task; updateAnalysisStatus();
+  const timer = setTimeout(() => { task.timedOut = true; task.controller.abort(); }, 45000);
   task.promise = (async () => {
     try {
-      const body = new FormData();
-      selectedPhotos.forEach(([kind, photo]) => body.append(kind, photo.file));
-      body.append("consent", "yes");
-      const response = await fetch("/api/analyze-photos", { method: "POST", body, signal: controller.signal });
+      const body = new FormData(); kinds.forEach((kind) => body.append(kind, photos[kind].file)); body.append("consent", "yes");
+      const response = await fetch("/api/analyze-photos", { method: "POST", body, signal: task.controller.signal });
+      if (!response.headers.get("Content-Type")?.includes("application/json")) throw new Error(`服务返回非 JSON 数据（HTTP ${response.status}）。`);
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error || "照片分析失败，请重试。");
-      if (!validPhotoResult(result, selectedPhotos)) throw new Error("照片分析结果格式无效，请重试。");
-      task.state = "ready";
-      return { result };
+      if (!response.ok) throw new Error(typeof result.error === "string" ? result.error : "照片分析失败，请重试。");
+      if (!validPhotoResult(result, kinds)) throw new Error("照片分析结果格式无效，请重试。");
+      task.status = "ready"; task.result = result;
     } catch (problem) {
-      task.state = "error";
-      task.error = problem instanceof TypeError ? "无法连接照片分析服务，请检查网络。"
-        : problem instanceof Error && problem.name !== "AbortError" ? problem.message
-        : "照片分析已取消，请重新开始。";
-      return { error: task.error };
-    } finally {
-      if (photoAnalysis === task) updatePhotoAnalysisStatus();
-    }
+      task.status = "error"; task.error = task.timedOut ? "等待超过45秒，已停止等待。可重试或清除照片仅用问卷匹配。" : problem.name === "AbortError" ? "分析已取消。" : problem.message || "网络错误，请重试。";
+    } finally { clearTimeout(timer); if (analysis === task) updateAnalysisStatus(); }
+    return task;
   })();
   return task;
 }
-
-document.querySelector("#photos-next").addEventListener("click", () => { startPhotoAnalysis(); });
-document.querySelectorAll(".retry-photo-analysis").forEach((button) => {
-  button.addEventListener("click", () => {
-    error.textContent = "";
-    const task = startPhotoAnalysis(true);
-    if (task && profileReady && profileSnapshot) finishPhotoReport(task, profileSnapshot);
-  });
+function renderProfile(answers, vision) {
+  const style = answers.style !== "unknown" ? answers.style : answers.outfit;
+  document.querySelector("#profile-title").textContent = style === "unknown" ? "自由探索中" : `${styles[style]}设计偏好`;
+  document.querySelector("#profile-description").textContent = `你选择了${categories[answers.category]}，偏好${styles[style]}风格、${metals[answers.metal]}。这些是你填写的偏好，不是对性格的推断。`;
+  document.querySelector("#profile-rhythm").textContent = `${answers.energy === "quiet" ? "你选择了独处充电。" : answers.energy === "social" ? "你选择了朋友相聚。" : "生活节奏可以保持开放。"} ${answers.pace === "planned" ? "新计划倾向提前安排。" : answers.pace === "spontaneous" ? "新计划倾向随心调整。" : "计划方式按当下需要选择。"} `;
+  document.querySelector("#profile-inspiration").textContent = `佩戴场合：${occasions[answers.occasion]}。轻巧设计适合自在切换，醒目设计可成为造型重点；最终仍由你选择。`;
+  const rows = [["问卷场合", occasions[answers.occasion]], ["预算档位", answers.budget === "unknown" ? "不限" : { low: "5000元内", mid: "5000–10000元", high: "10000元以上" }[answers.budget]]];
+  for (const kind of ["hand", "face", "body"]) rows.push([{ hand: "手部", face: "面部", body: "全身" }[kind], vision?.observations[kind] || (photos[kind] ? !analysis ? "仅用问卷，未采用照片线索" : analysis.status === "error" ? "分析失败，请重试或仅用问卷" : "分析中，请稍等" : "未上传")]);
+  rows.push(["风格对照", !vision ? "尚无照片风格线索" : vision.style === "unknown" || style === "unknown" ? "线索不足，不做判断" : vision.style === style ? "问卷与照片可见风格一致" : "两者不同，风格匹配优先参考问卷"]);
+  rows.push(["搭配灵感", vision?.suggestion || "照片仅作参考，未完成分析时不会进入照片推荐"]);
+  document.querySelector("#profile-observations").replaceChildren(...rows.map(([label, value]) => {
+    const row = document.createElement("div"); row.className = "detail-row"; const span = document.createElement("span"); span.textContent = label; const strong = document.createElement("strong"); strong.textContent = value; row.append(span, strong); return row;
+  }));
+}
+async function finishProfile(task, snapshot) {
+  await task.promise;
+  if (analysis !== task || profile !== snapshot || revision !== snapshot.revision) return;
+  renderProfile(snapshot.answers, task.result);
+  if (task.status === "ready") {
+    renderSelection(rank(snapshot.answers, task.result).slice(0, 3)); reportReady = true;
+  }
+}
+document.querySelector("#start-form").addEventListener("submit", async (event) => {
+  event.preventDefault(); const button = document.querySelector("#start-button"); button.disabled = true;
+  try {
+    applyState(await api("/api/commerce/consent", { accepted: consent.checked })); notify("");
+    const product = invitedProduct(); if (product) openInvitation(product); else location.hash = "choice";
+  }
+  catch (problem) { notify(problem.message); }
+  finally { button.disabled = false; }
 });
-document.querySelectorAll("[data-photo]").forEach((input) => {
-  input.addEventListener("change", () => {
-    const type = input.dataset.photo;
-    const file = input.files[0];
-    if (!file) return;
-    const photoError = document.querySelector("#photo-error");
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024) {
-      photoError.textContent = "请选择不超过 8 MB 的 JPG、PNG 或 WebP 图片。之前的照片（如有）仍然保留。";
-      input.value = "";
-      return;
+consent.addEventListener("change", async () => {
+  if (consent.checked || !state) return;
+  cancelAnalysis(); profile = null; reportReady = false; revision += 1;
+  aiCache.clear();
+  try { applyState(await api("/api/commerce/consent", { accepted: false })); notify("已撤回同意，删除本匿名会话的兴趣与预订；已发送的照片不能撤回。"); showPage(); }
+  catch (problem) { consent.checked = state.consent; notify(`撤回失败：${problem.message}`); }
+});
+document.querySelectorAll("[data-mode-choice]").forEach((button) => button.addEventListener("click", () => {
+  setMode(button.dataset.modeChoice); location.hash = mode;
+}));
+document.querySelector("#find-form").addEventListener("submit", (event) => {
+  event.preventDefault(); const error = document.querySelector("#find-error"); error.textContent = "";
+  try {
+    const answers = parseFind(); const ranked = rank(answers);
+    cancelAnalysis(); profile = null; recommendationEntry = "find"; reportReady = true;
+    renderSelection(ranked.slice(0, 3));
+    findContext = { answers: Object.fromEntries(["category", "maxBudget", "style", "occasion"].map((key) => [key, answers[key]])),
+      ids: selected.map((product) => product.id) };
+    document.querySelector("#find-summary").textContent = `确认条件：${categories[answers.category]} · 预算 ≤ ${money(answers.maxBudget)}（按未解锁价格） · ${styles[answers.style]} · ${occasions[answers.occasion]}。找到 ${ranked.length} 款，展示前 ${Math.min(3, ranked.length)} 款。`;
+    location.hash = "terminal";
+  } catch (problem) { error.textContent = problem.message; }
+});
+document.querySelector("#product-prev").addEventListener("click", () => moveProduct(-1));
+document.querySelector("#product-next").addEventListener("click", () => moveProduct(1));
+document.querySelectorAll("[data-interest]").forEach((button) => button.addEventListener("click", () => interest(button.dataset.interest, button.dataset.interest !== "saved")));
+document.querySelector("#reserve-product").addEventListener("click", async () => {
+  const product = activeProduct(); if (busy || !product) return;
+  busy = true; updateProductControls();
+  const wasReserved = product.reserved;
+  try {
+    if (!wasReserved && !await ensureShown()) return;
+    applyState(await api("/api/commerce/reserve", { product_id: product.id, active: !wasReserved, exposure_id: exposure?.id }));
+    document.querySelector("#reservation-feedback").textContent = `${product.name}：${wasReserved ? "已取消" : "已预订"}。免费可取消，未付款、未确认销售、未发货。`;
+  } catch (problem) { notify(problem.message); }
+  finally { busy = false; updateProductControls(); }
+});
+document.querySelector("#invite-friends").addEventListener("click", async () => {
+  const product = activeProduct(); if (!product) return;
+  const url = invitationUrl(product);
+  const text = `一起看看「${product.name}」吧！\n当前 ${product.quantity} / ${product.case_size} 份，暂定 ${money(product.current_price)}。共同预订同款，达到人数解锁样例价格。\n免费演示预订，不付款、不发货。\n${url}`;
+  const box = document.querySelector("#invite-text"); box.value = text; box.hidden = false;
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: "GEMDROP · 邀请你一起预订", text: text.slice(0, text.lastIndexOf("\n")), url });
+      notify("已打开系统分享，请选择要邀请的朋友。");
+    } else if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text); notify("邀请文案与同款链接已复制。本机链接仅能在同一台电脑打开。");
+    } else { box.focus(); box.select(); notify("请复制下方邀请文案与链接。本机链接仅能在同一台电脑打开。"); }
+  } catch (problem) {
+    notify(problem.name === "AbortError" ? "已取消分享，仍可复制下方邀请文案。" : `分享不可用：${problem.message}。请复制下方邀请文案。`);
+    box.focus(); box.select();
+  }
+});
+let drag = null;
+const deck = document.querySelector("#products");
+deck.addEventListener("pointerdown", (event) => {
+  if (mode !== "discover" || busy || !event.isPrimary || event.button !== 0 || !selected.length) return;
+  drag = { x: event.clientX, y: event.clientY, pointer: event.pointerId, card: deck.querySelector('[data-stack-position="0"]'), horizontal: false };
+  deck.setPointerCapture(event.pointerId);
+});
+deck.addEventListener("pointermove", (event) => {
+  if (!drag || event.pointerId !== drag.pointer) return;
+  const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+  if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) drag.horizontal = true;
+  if (drag.horizontal) {
+    drag.card.classList.add("is-dragging"); drag.card.style.setProperty("--drag-x", `${Math.max(-180, Math.min(180, dx))}px`); drag.card.style.setProperty("--drag-rotation", `${dx / 30}deg`);
+  }
+});
+function clearDrag() {
+  if (!drag) return; drag.card.classList.remove("is-dragging"); drag.card.style.removeProperty("--drag-x"); drag.card.style.removeProperty("--drag-rotation"); drag = null;
+}
+deck.addEventListener("pointerup", (event) => {
+  if (!drag || drag.pointer !== event.pointerId) return;
+  const dx = event.clientX - drag.x, horizontal = drag.horizontal; clearDrag();
+  if (horizontal && Math.abs(dx) >= 60) interest(dx > 0 ? "right" : "passed", true, Math.max(-180, Math.min(180, dx)));
+});
+deck.addEventListener("pointercancel", clearDrag); deck.addEventListener("lostpointercapture", clearDrag);
+document.querySelector("#inventory-select-all").addEventListener("click", () => {
+  const inputs = [...document.querySelectorAll("#inventory-products input")]; const checked = !inputs.every((input) => input.checked);
+  inputs.forEach((input) => { input.checked = checked; }); document.querySelector("#inventory-output").hidden = true; document.querySelector("#inventory-error").textContent = "";
+});
+document.querySelector("#inventory-products").addEventListener("change", () => { document.querySelector("#inventory-output").hidden = true; document.querySelector("#inventory-error").textContent = ""; });
+function aiSnapshot(kind) {
+  if (kind === "stock") {
+    const ids = [...document.querySelectorAll("#inventory-products input:checked")].map((input) => input.value);
+    return { key: JSON.stringify([state.revision, ids]), payload: { ids } };
+  }
+  if (kind === "profile") return { key: JSON.stringify(state.taste), payload: {} };
+  return { key: JSON.stringify(findContext), payload: findContext };
+}
+function aiDescription(kind, analysis) {
+  if (kind === "stock") return "大模型视觉标签 · 不覆盖样例条款或主题\n" + analysis.items.map((item) =>
+    `${state.products.find((product) => product.id === item.id)?.name || item.id}\n${styles[item.style]} / ${metals[item.metal]} / ${textures[item.texture]} / ${occasions[item.occasion]}\n${item.summary}`).join("\n\n");
+  if (kind === "profile") return `大模型偏好画像 · 选择摘要，不是人格测评\n${analysis.title}\n${analysis.summary}\n` +
+    analysis.evidence.map((item) => `${featureLabel(item.tag)}：${item.reason}`).join("\n");
+  return "大模型匹配参考 · 类型与预算仍由规则严格过滤\n" + analysis.matches.map((item) =>
+    `${state.products.find((product) => product.id === item.id)?.name || item.id}：${item.reason}`).join("\n\n");
+}
+function validAIResult(result, kind, snapshot) {
+  if (!exactObject(result, ["schema_version", "source", "kind", "analysis"]) ||
+      result.schema_version !== 1 || result.source !== "model" || result.kind !== kind) return false;
+  const value = result.analysis;
+  if (kind === "profile") {
+    return exactObject(value, ["title", "summary", "style", "evidence"]) &&
+      validText(value.title, 24) && validText(value.summary, 160) && Object.hasOwn(styles, value.style) &&
+      (value.style === "unknown" || state.taste.weights[`style:${value.style}`] > 0) &&
+      Array.isArray(value.evidence) && value.evidence.length >= 1 && value.evidence.length <= 5 &&
+      value.evidence.every((item) => exactObject(item, ["tag", "reason"]) &&
+        typeof item.tag === "string" && Object.hasOwn(state.taste.weights, item.tag) && validText(item.reason, 60)) &&
+      new Set(value.evidence.map((item) => item.tag)).size === value.evidence.length;
+  }
+  const key = kind === "stock" ? "items" : "matches";
+  if (!exactObject(value, [key]) || !Array.isArray(value[key]) || value[key].length !== snapshot.payload.ids.length) return false;
+  const validItems = value[key].every((item) => {
+    if (!exactObject(item, kind === "stock" ? ["id", "style", "metal", "texture", "occasion", "summary"] : ["id", "reason"]) ||
+        !snapshot.payload.ids.includes(item.id)) return false;
+    return kind === "stock" ? Object.hasOwn(styles, item.style) && Object.hasOwn(metals, item.metal) &&
+      Object.hasOwn(textures, item.texture) && Object.hasOwn(occasions, item.occasion) && validText(item.summary, 80) : validText(item.reason, 90);
+  });
+  return validItems && new Set(value[key].map((item) => item.id)).size === value[key].length;
+}
+function updateAIViews() {
+  if (!state) return;
+  for (const kind of ["stock", "profile", "match"]) {
+    const snapshot = aiSnapshot(kind);
+    const cached = aiCache.get(`${kind}:${snapshot.key}`);
+    document.querySelector(`#ai-${kind}-result`).textContent = cached ? aiDescription(kind, cached.analysis) : "";
+    if (!cached && aiPending.get(kind) !== snapshot.key && [...aiCache.keys()].some((key) => key.startsWith(`${kind}:`))) {
+      document.querySelector(`#ai-${kind}-status`).textContent = "选择已更新，旧结果不再用于本次分析；可按需重新请求。";
     }
-    photoError.textContent = "";
-    invalidatePhotoAnalysis();
-    if (photos[type]?.url) URL.revokeObjectURL(photos[type].url);
-    photos[type] = { file, url: URL.createObjectURL(file) };
-    const tile = document.querySelector(`#upload-${type}`);
-    tile.style.backgroundImage = `url("${photos[type].url}")`;
-    tile.classList.add("has-image");
-  });
+  }
+}
+document.querySelectorAll("[data-ai]").forEach((button) => button.addEventListener("click", async () => {
+  const kind = button.dataset.ai, status = document.querySelector(`#ai-${kind}-status`);
+  if (!document.querySelector(`[data-ai-consent="${kind}"]`).checked) { status.textContent = "请先确认本次数据上传说明。"; return; }
+  const snapshot = aiSnapshot(kind), cacheKey = `${kind}:${snapshot.key}`;
+  if (kind === "stock" && !snapshot.payload.ids.length) { status.textContent = "请先选择至少一款样例商品。"; return; }
+  if (kind === "profile" && !state.taste.signal_count) { status.textContent = "请先在 Discover 喜欢、跳过或收藏设计。"; return; }
+  if (kind === "match" && (!snapshot.payload || !snapshot.payload.ids.length)) { status.textContent = "请先在 Find 输入明确条件并找到候选。"; return; }
+  button.disabled = true; aiPending.set(kind, snapshot.key);
+  status.textContent = "正在请求大模型，最多等待45秒；本地浏览与预订不受影响。";
+  try {
+    const result = aiCache.get(cacheKey) || await api(`/api/ai/${kind}`, { ...snapshot.payload, consent: true }, 45000);
+    if (aiSnapshot(kind).key !== snapshot.key) { status.textContent = "选择已变化，本次结果不再采用；请按新条件重新分析。"; return; }
+    if (!validAIResult(result, kind, snapshot)) throw new Error("大模型结果结构无效，请重试。");
+    const description = aiDescription(kind, result.analysis);
+    if (kind === "match") {
+      const matches = result.analysis.matches;
+      if (currentPage === "terminal") renderSelection(matches.map((item) => {
+        const product = selected.find((candidate) => candidate.id === item.id);
+        return { ...product, reasons: [...product.reasons.filter((reason) => !reason.startsWith("大模型参考：")), `大模型参考：${item.reason}`] };
+      }));
+    }
+    aiCache.set(cacheKey, result);
+    document.querySelector(`#ai-${kind}-result`).textContent = description;
+    status.textContent = "大模型结果已通过结构校验，仅供参考。同一组数据再次查看不会重复请求。";
+  } catch (problem) { status.textContent = `分析未完成：${problem.message} 本地规则演示仍可继续；不会将失败伪装成 AI 结果。`; }
+  finally { button.disabled = false; aiPending.delete(kind); }
+}));
+document.querySelector("#generate-drops").addEventListener("click", () => {
+  const ids = [...document.querySelectorAll("#inventory-products input:checked")].map((input) => input.value);
+  if (!ids.length) { document.querySelector("#inventory-error").textContent = "请至少选择一款设计。"; return; }
+  const products = state.products.filter((product) => ids.includes(product.id));
+  renderDrops(document.querySelector("#inventory-drops"), products, false);
+  document.querySelector("#inventory-json").textContent = JSON.stringify({ schema_version: 1, source: "existing_tags_rule_grouping", inventory_count: products.length,
+    drops: state.themes.map((theme) => ({ id: theme.id, name: theme.name, product_ids: products.filter((product) => product.styles[0] === theme.id).map((product) => product.id) })).filter((drop) => drop.product_ids.length) }, null, 2);
+  document.querySelector("#inventory-output").hidden = false;
 });
-
+document.querySelector("#refresh-dashboard").addEventListener("click", refreshDashboard);
+document.querySelector("#reset-demo").addEventListener("click", async (event) => {
+  const button = event.currentTarget; button.disabled = true;
+  try {
+    applyState(await api("/api/commerce/reset", { confirm: true })); exposure = null;
+    await refreshDashboard(); notify("演示计数已归零，所有匿名会话的兴趣与预订已清空。");
+  } catch (problem) { notify(`重置失败：${problem.message}`); }
+  finally { button.disabled = false; }
+});
+document.querySelector("#photos-next").addEventListener("click", () => startAnalysis());
+document.querySelectorAll("[data-photo]").forEach((input) => input.addEventListener("change", () => {
+  const file = input.files[0]; if (!file) return;
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024) { document.querySelector("#photo-error").textContent = "请选择不超过8MB的 JPG、PNG 或 WebP；之前的照片仍保留。"; input.value = ""; return; }
+  cancelAnalysis(); revision += 1; profile = null; reportReady = false;
+  const kind = input.dataset.photo; if (photos[kind]) URL.revokeObjectURL(photos[kind].url);
+  photos[kind] = { file, url: URL.createObjectURL(file) };
+  const tile = document.querySelector(`#upload-${kind}`); tile.style.backgroundImage = `url("${photos[kind].url}")`; tile.classList.add("has-image"); document.querySelector("#photo-error").textContent = "";
+}));
 document.querySelector("#clear-photos").addEventListener("click", () => {
-  invalidatePhotoAnalysis();
-  document.querySelectorAll("[data-photo]").forEach((input) => {
-    const type = input.dataset.photo;
-    if (photos[type]?.url) URL.revokeObjectURL(photos[type].url);
-    delete photos[type];
-    input.value = "";
-    const tile = document.querySelector(`#upload-${type}`);
-    tile.style.backgroundImage = "";
-    tile.classList.remove("has-image");
-  });
-  reportReady = false;
-  profileReady = false;
-  revision += 1;
+  cancelAnalysis(); revision += 1; profile = null; reportReady = false;
+  document.querySelectorAll("[data-photo]").forEach((input) => { const kind = input.dataset.photo; if (photos[kind]) URL.revokeObjectURL(photos[kind].url); delete photos[kind]; input.value = ""; const tile = document.querySelector(`#upload-${kind}`); tile.classList.remove("has-image"); tile.style.backgroundImage = ""; });
   document.querySelector("#photo-error").textContent = "";
 });
-
-function inBudget(product, budget) {
-  if (budget === "low") return product.price <= 5000;
-  if (budget === "mid") return product.price > 5000 && product.price <= 10000;
-  if (budget === "high") return product.price > 10000;
-  return false;
-}
-
-function renderResults(answers, vision) {
-  const energyCode = { quiet: "Q", social: "S", unknown: "?" }[answers.energy];
-  const paceCode = { planned: "P", spontaneous: "F", unknown: "?" }[answers.pace];
-  const typeNames = {
-    QP: "安静而有序", QF: "自在的慢生活", SP: "热情而有序", SF: "随心的探索者"
-  };
-  const typeKey = energyCode + paceCode;
-  const style = answers.style !== "unknown" ? answers.style : answers.outfit;
-  document.querySelector("#profile-code").textContent = `${energyCode} / ${paceCode}`;
-  document.querySelector("#profile-title").textContent = typeNames[typeKey] || "自由探索中";
-  const energyText = { quiet: "你倾向于在独处中充电", social: "你喜欢和朋友一起探索", unknown: "你的相处方式还在探索中" }[answers.energy];
-  const paceText = { planned: "也喜欢为生活留一份计划", spontaneous: "也享受顺其自然的节奏", unknown: "生活节奏可以随时由你定义" }[answers.pace];
-  document.querySelector("#profile-description").textContent = `${energyText}，${paceText}。这份小画像只是一种灵感，不必被它定义。`;
-  const rhythm = {
-    quiet: "你选择了独处充电，或许更享受留给自己的安静时刻。",
-    social: "你选择了与朋友探索，相聚和新体验是你休息日的一种可能。",
-    unknown: "你还没有确定偏好的休息方式，可以自在尝试不同节奏。"
-  };
-  const pace = {
-    planned: "面对新计划，你更倾向提前安排。",
-    spontaneous: "面对新计划，你更倾向随心调整。",
-    unknown: "生活节奏没有固定答案，按当下的心情选择就好。"
-  };
-  const inspiration = {
-    minimal: "根据你的风格或穿搭回答，可以试试线条干净、轻盈的钻石设计。",
-    romantic: "根据你的风格或穿搭回答，可以留意柔和轮廓和细腻的钻石点缀。",
-    bold: "根据你的风格或穿搭回答，可以探索有辨识度的造型和更醒目的光芒。",
-    unknown: "风格尚未确定，可以从不同轮廓中慢慢发现喜欢的细节。"
-  };
-  const occasion = {
-    daily: "日常通勤时，可以优先考虑舒适、容易搭配的款式。",
-    special: "特别时刻可以尝试更有仪式感的设计。",
-    social: "聚会出游时，可以用一件亮点首饰呼应穿搭。",
-    unknown: "佩戴场景不限，适合按心情自由切换。"
-  };
-  document.querySelector("#profile-rhythm").textContent = `${rhythm[answers.energy]} ${pace[answers.pace]}`;
-  document.querySelector("#profile-inspiration").textContent = `${inspiration[style] || inspiration.unknown} ${occasion[answers.occasion]}`;
-  document.querySelector("#detail-occasion").textContent = labels.occasion[answers.occasion];
-  document.querySelector("#detail-outfit").textContent = labels.outfit[answers.outfit];
-  document.querySelector("#detail-style").textContent = `${styles[answers.style]?.label || "风格未确定"} · ${labels.metal[answers.metal]}`;
-  document.querySelector("#detail-preferences").textContent = `${labels.category[answers.category]} · ${labels.budget[answers.budget]}`;
-  for (const kind of ["hand", "face", "body"]) {
-    document.querySelector(`#detail-${kind}`).textContent = vision?.observations[kind] || (photos[kind] ? (photoAnalysis?.state === "error" ? "分析失败，请重试" : "分析中，请稍等") : "未上传");
-  }
-  const comparison = document.querySelector("#detail-style-comparison");
-  if (!vision) {
-    comparison.textContent = Object.keys(photos).length
-      ? (photoAnalysis?.state === "error" ? "照片分析失败，暂无法对照" : "照片分析中，请稍等")
-      : "未上传照片，无法对照";
-  } else if (vision.style === "unknown" || style === "unknown") {
-    comparison.textContent = "照片或问卷风格线索不足，暂无法对照";
-  } else {
-    const source = answers.style !== "unknown" ? "问卷偏好" : "问卷穿搭";
-    comparison.textContent = `${source}：${styles[style].label}；照片：${styles[vision.style].label}。${style === vision.style ? "两者一致。" : "两者不同，风格匹配优先参考问卷。"}照片线索仅供参考。`;
-  }
-  document.querySelector("#detail-suggestion").textContent = vision
-    ? `${vision.suggestion}${ringShapeLabels[vision.ring_shape] ? ` · 可尝试${ringShapeLabels[vision.ring_shape]}戒指` : ""}`
-    : Object.keys(photos).length ? (photoAnalysis?.state === "error" ? "分析失败，请重试" : "照片分析中，请稍等") : "未上传照片，仅根据问卷匹配";
-
-  const candidates = products.filter((product) =>
-    (answers.category === "unknown" || product.category === answers.category) &&
-    (answers.budget === "unknown" || inBudget(product, answers.budget))
-  );
-  const ranked = candidates.map((product, index) => {
-    let score = 0;
-    const reasons = [];
-    if (answers.category !== "unknown") reasons.push(`所选${labels.category[answers.category]}`);
-    if (answers.budget !== "unknown") reasons.push("符合所选预算");
-    if (product.styles.includes(style)) { score += 3; reasons.push(`呼应${styles[style].label}风格`); }
-    if (product.occasions.includes(answers.occasion)) { score += 2; reasons.push(`适合${labels.occasion[answers.occasion]}`); }
-    if (answers.metal !== "unknown" && product.metals?.includes(answers.metal)) {
-      score += 4;
-      reasons.push(`呼应${labels.metal[answers.metal]}偏好`);
-    }
-    if (vision && vision.design_scale !== "unknown" && product.scales?.includes(vision.design_scale)) {
-      score += 2;
-      reasons.push("呼应照片搭配灵感");
-    }
-    if (vision && vision.ring_shape !== "unknown" && product.shapes?.includes(vision.ring_shape)) {
-      score += 3;
-      reasons.push(`呼应照片建议的${ringShapeLabels[vision.ring_shape]}`);
-    }
-    if (vision && vision.style !== "unknown" && product.styles.includes(vision.style)) {
-      score += 1;
-      reasons.push("呼应照片中的穿搭风格");
-    }
-    return { ...product, score, reasons, index };
-  }).sort((a, b) => b.score - a.score || a.index - b.index);
-  const chosen = answers.category === "unknown"
-    ? ranked.filter((product, index) => ranked.findIndex((item) => item.category === product.category) === index).slice(0, 3)
-    : ranked.slice(0, 3);
-  const selection = [answers.category !== "unknown" ? labels.category[answers.category] : "多种首饰", answers.budget !== "unknown" ? labels.budget[answers.budget] : "预算不限"].join(" · ");
-  document.querySelector("#recommendation-summary").textContent = `${selection}，结合问卷${vision ? "与照片搭配线索" : ""}排序。左右滑动逐款查看。`;
-  const empty = document.querySelector("#product-empty");
-  empty.hidden = chosen.length > 0;
-  empty.textContent = chosen.length ? "" : `示意库暂无符合「${selection}」的款式，请调整类型或预算后重新生成。`;
-  document.querySelector("#products").replaceChildren(...chosen.map((product, index) => {
-    const article = document.createElement("article");
-    article.dataset.category = product.category;
-    article.dataset.price = product.price;
-    const reason = product.reasons.length ? product.reasons.join("、") : "探索不同的佩戴可能";
-    article.innerHTML = `<div class="product-image"><span class="product-badge">${index === 0 ? "YOUR FIRST PICK" : "FOR YOUR MOMENT"}</span></div><div class="product-info"><span class="product-type">${product.english}</span><h3>${product.name}</h3><div class="product-description"><span class="product-detail-label">设计美感</span>${product.description}<span class="product-detail-label">适合人群</span>${product.audience}<span class="product-reason">推荐理由：${reason}</span></div><div class="product-bottom"><strong>¥${product.price.toLocaleString("zh-CN")}</strong><span>示意价格</span></div></div>`;
-    article.querySelector(".product-image").style.backgroundImage = `url("${product.image}")`;
-    return article;
-  }));
-  productIndex = 0;
-  updateProduct();
-}
-
-async function finishPhotoReport(task, snapshot) {
-  const result = await task.promise;
-  if (!profileReady || revision !== snapshot.revision || photoAnalysis !== task) return;
-  if (!result.error) {
-    renderResults(snapshot.answers, result.result);
-    reportReady = true;
-  } else {
-    renderResults(snapshot.answers, null);
-  }
-  updatePhotoAnalysisStatus();
-}
-
-journey.addEventListener("submit", (event) => {
-  event.preventDefault();
-  error.textContent = "";
-  const answers = Object.fromEntries(new FormData(journey));
-  if (!privacyConsent.checked) {
-    error.textContent = "请先返回首页同意隐私说明。";
-    return;
-  }
-  const task = startPhotoAnalysis();
-  profileSnapshot = { answers, revision };
-  profileReady = true;
-  reportReady = !task;
-  renderResults(answers, null);
-  location.hash = "results";
-  updatePhotoAnalysisStatus();
-  if (task) finishPhotoReport(task, profileSnapshot);
+document.querySelectorAll(".retry-photo-analysis").forEach((button) => button.addEventListener("click", () => { const task = startAnalysis(true); if (task && profile) finishProfile(task, profile); }));
+document.querySelector("#questionnaire-only").addEventListener("click", () => {
+  if (!profile) return;
+  cancelAnalysis(); renderProfile(profile.answers, null);
+  renderSelection(rank(profile.answers).slice(0, 3)); reportReady = true;
+  notify("已停止等待，本次匹配仅使用问卷与演示偏好，不采用照片线索。");
 });
-
+document.querySelector("#journey").addEventListener("change", () => { revision += 1; reportReady = false; profile = null; });
+document.querySelector("#journey").addEventListener("submit", (event) => {
+  findContext = null;
+  event.preventDefault(); const answers = Object.fromEntries(new FormData(event.currentTarget)); const task = startAnalysis();
+  profile = { answers, revision }; recommendationEntry = "results"; reportReady = !task;
+  renderProfile(answers, null); if (!task) renderSelection(rank(answers).slice(0, 3));
+  location.hash = "results"; if (task) finishProfile(task, profile);
+});
 document.querySelector("#results-next").addEventListener("click", async (event) => {
-  if (event.currentTarget.getAttribute("aria-disabled") === "true") {
-    event.preventDefault();
-    return;
-  }
   if (reportReady) return;
-  event.preventDefault();
-  const task = photoAnalysis;
-  const snapshot = profileSnapshot;
-  if (!task || !snapshot || task.state === "error") {
-    updatePhotoAnalysisStatus();
-    return;
-  }
-  const link = event.currentTarget;
-  link.setAttribute("aria-disabled", "true");
-  link.firstChild.textContent = "请稍等，照片分析中 ";
+  event.preventDefault(); if (!analysis || analysis.status === "error" || !profile) { updateAnalysisStatus(); return; }
+  const link = event.currentTarget; if (link.getAttribute("aria-disabled") === "true") return;
+  const task = analysis, snapshot = profile; link.setAttribute("aria-disabled", "true"); link.textContent = "请稍等，照片分析中…";
   await task.promise;
-  if (profileSnapshot !== snapshot || photoAnalysis !== task || location.hash !== "#results") return;
-  link.removeAttribute("aria-disabled");
-  link.firstChild.textContent = mode === "his" ? "查看推荐与行情 " : "看看推荐首饰 ";
-  if (reportReady && profileReady) {
-    location.hash = mode === "his" ? "terminal" : "recommendations";
-  }
+  if (analysis !== task || profile !== snapshot || currentPage !== "results") return;
+  link.removeAttribute("aria-disabled"); link.textContent = "查看匹配设计 →";
+  if (reportReady) location.hash = mode === "find" ? "terminal" : "recommendations";
 });
+window.addEventListener("hashchange", () => { clearDrag(); showPage(); });
+setInterval(() => { if (analysis?.status === "pending") updateAnalysisStatus(); }, 1000);
+setInterval(async () => {
+  if (!state || pollBusy || document.hidden) return; pollBusy = true;
+  try { applyState(await api("/api/commerce/state")); if (currentPage === "inventory") await refreshDashboard(); }
+  catch (problem) { notify(`共享数据同步失败：${problem.message}；当前显示可能已过时。`); }
+  finally { pollBusy = false; }
+}, 3000);
+async function initialize() {
+  try {
+    applyState(await api("/api/commerce/state")); renderInventory(); renderDrops(document.querySelector("#discover-drops"), state.products, true);
+    document.querySelector("#start-button").disabled = false; notify(""); showPage();
+  } catch (problem) { notify(`无法加载共享库存：${problem.message} 请检查服务后刷新页面。`); }
+}
+initialize();

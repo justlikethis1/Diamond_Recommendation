@@ -19,6 +19,10 @@ def image_file():
     return data, "test.png"
 
 
+def response_body(response, body):
+    response.read1.side_effect = io.BytesIO(body).read1
+
+
 class PhotoAnalysisTests(unittest.TestCase):
     def setUp(self):
         self.client = app.app.test_client()
@@ -55,7 +59,7 @@ class PhotoAnalysisTests(unittest.TestCase):
         data.seek(0)
         encoded = app.prepare_image(data)
         with Image.open(io.BytesIO(base64.b64decode(encoded))) as prepared:
-            self.assertLessEqual(max(prepared.size), 768)
+            self.assertLessEqual(max(prepared.size), 512)
             self.assertEqual(prepared.format, "JPEG")
             self.assertFalse(prepared.getexif())
 
@@ -63,7 +67,7 @@ class PhotoAnalysisTests(unittest.TestCase):
     def test_three_images_are_sent_and_response_is_validated(self, connection):
         response = MagicMock()
         response.status = 200
-        response.read.return_value = json.dumps({
+        response_body(response, json.dumps({
             "choices": [{
                 "finish_reason": "stop",
                 "message": {"content": json.dumps({
@@ -72,7 +76,7 @@ class PhotoAnalysisTests(unittest.TestCase):
                     "design_scale": "delicate", "ring_shape": "elongated", "suggestion": "可尝试轻巧款式",
                 })},
             }],
-        }).encode("utf-8")
+        }).encode("utf-8"))
         connection.return_value.getresponse.return_value = response
         with patch.dict("os.environ", {"DEEPSEEK_API_KEY": "test-key"}):
             result = self.post({"hand": image_file(), "face": image_file(), "body": image_file(), "consent": "yes"})
@@ -98,11 +102,11 @@ class PhotoAnalysisTests(unittest.TestCase):
     def test_invalid_visual_recommendation_is_rejected(self, connection):
         response = connection.return_value.getresponse.return_value
         response.status = 200
-        response.read.return_value = json.dumps({
+        response_body(response, json.dumps({
             "choices": [{"finish_reason": "stop", "message": {"content": json.dumps({
                 "hand": "观察", "face": None, "body": None, "style": "unknown", "design_scale": "unexpected", "ring_shape": "round", "suggestion": "建议"
             })}}],
-        }).encode("utf-8")
+        }).encode("utf-8"))
         with patch.dict("os.environ", {"DEEPSEEK_API_KEY": "test-key"}):
             self.assertEqual(self.post({"hand": image_file(), "consent": "yes"}).status_code, 502)
 
@@ -110,12 +114,12 @@ class PhotoAnalysisTests(unittest.TestCase):
     def test_ring_shape_requires_hand_photo(self, connection):
         response = connection.return_value.getresponse.return_value
         response.status = 200
-        response.read.return_value = json.dumps({
+        response_body(response, json.dumps({
             "choices": [{"finish_reason": "stop", "message": {"content": json.dumps({
                 "hand": None, "face": "观察", "body": None, "style": "minimal", "design_scale": "delicate",
                 "ring_shape": "round", "suggestion": "建议"
             })}}],
-        }).encode("utf-8")
+        }).encode("utf-8"))
         with patch.dict("os.environ", {"DEEPSEEK_API_KEY": "test-key"}):
             self.assertEqual(self.post({"face": image_file(), "consent": "yes"}).status_code, 502)
 
@@ -123,12 +127,12 @@ class PhotoAnalysisTests(unittest.TestCase):
     def test_face_only_accepts_unknown_ring_shape(self, connection):
         response = connection.return_value.getresponse.return_value
         response.status = 200
-        response.read.return_value = json.dumps({
+        response_body(response, json.dumps({
             "choices": [{"finish_reason": "stop", "message": {"content": json.dumps({
                 "hand": None, "face": "穿搭简洁", "body": None, "style": "minimal", "design_scale": "delicate",
                 "ring_shape": "unknown", "suggestion": "可尝试轻巧款式"
             })}}],
-        }).encode("utf-8")
+        }).encode("utf-8"))
         with patch.dict("os.environ", {"DEEPSEEK_API_KEY": "test-key"}):
             result = self.post({"face": image_file(), "consent": "yes"})
         self.assertEqual(result.status_code, 200)
@@ -139,12 +143,12 @@ class PhotoAnalysisTests(unittest.TestCase):
     def test_only_hand_photo_cannot_supply_clothing_style(self, connection):
         response = connection.return_value.getresponse.return_value
         response.status = 200
-        response.read.return_value = json.dumps({
+        response_body(response, json.dumps({
             "choices": [{"finish_reason": "stop", "message": {"content": json.dumps({
                 "hand": "观察", "face": None, "body": None, "style": "minimal",
                 "design_scale": "delicate", "ring_shape": "round", "suggestion": "建议"
             })}}]
-        }).encode("utf-8")
+        }).encode("utf-8"))
         with patch.dict("os.environ", {"DEEPSEEK_API_KEY": "test-key"}):
             result = self.post({"hand": image_file(), "consent": "yes"})
         self.assertEqual(result.status_code, 502)
@@ -167,9 +171,9 @@ class PhotoAnalysisTests(unittest.TestCase):
         with patch.dict("os.environ", {"DEEPSEEK_API_KEY": "test-key"}):
             for content in cases:
                 with self.subTest(content=content):
-                    response.read.return_value = json.dumps({
+                    response_body(response, json.dumps({
                         "choices": [{"finish_reason": "stop", "message": {"content": content}}]
-                    }).encode("utf-8")
+                    }).encode("utf-8"))
                     result = self.post({"hand": image_file(), "consent": "yes"})
                     self.assertEqual(result.status_code, 502)
         self.assertEqual(connection.call_count, len(cases))
@@ -178,12 +182,12 @@ class PhotoAnalysisTests(unittest.TestCase):
     def test_unuploaded_photo_fields_must_be_null(self, connection):
         response = connection.return_value.getresponse.return_value
         response.status = 200
-        response.read.return_value = json.dumps({
+        response_body(response, json.dumps({
             "choices": [{"finish_reason": "stop", "message": {"content": json.dumps({
                 "hand": "未上传也有描述", "face": "观察", "body": None, "style": "minimal",
                 "design_scale": "delicate", "ring_shape": "unknown", "suggestion": "建议"
             })}}]
-        }).encode("utf-8")
+        }).encode("utf-8"))
         with patch.dict("os.environ", {"DEEPSEEK_API_KEY": "test-key"}):
             result = self.post({"face": image_file(), "consent": "yes"})
         self.assertEqual(result.status_code, 502)
@@ -200,7 +204,7 @@ class PhotoAnalysisTests(unittest.TestCase):
         })
         response = connection.return_value.getresponse.return_value
         response.status = 200
-        response.read.side_effect = [result("   "), result(valid)]
+        response.read1.side_effect = [result("   "), b"", result(valid), b""]
         with patch.dict("os.environ", {"DEEPSEEK_API_KEY": "test-key"}):
             self.assertEqual(self.post({"hand": image_file(), "consent": "yes"}).status_code, 200)
         self.assertEqual(connection.call_count, 2)
@@ -209,7 +213,8 @@ class PhotoAnalysisTests(unittest.TestCase):
     def test_blank_json_failure_is_bounded(self, connection):
         response = connection.return_value.getresponse.return_value
         response.status = 200
-        response.read.return_value = b'{"choices":[{"finish_reason":"stop","message":{"content":" "}}]}'
+        body = b'{"choices":[{"finish_reason":"stop","message":{"content":" "}}]}'
+        response.read1.side_effect = [body, b"", body, b""]
         with patch.dict("os.environ", {"DEEPSEEK_API_KEY": "test-key"}):
             result = self.post({"hand": image_file(), "consent": "yes"})
         self.assertEqual(result.status_code, 502)
@@ -219,7 +224,7 @@ class PhotoAnalysisTests(unittest.TestCase):
     def test_invalid_or_rejected_response_surfaces_error(self, connection):
         response = connection.return_value.getresponse.return_value
         response.status = 200
-        response.read.return_value = b'{"choices":[{"finish_reason":"stop","message":{"content":"{}"}}]}'
+        response_body(response, b'{"choices":[{"finish_reason":"stop","message":{"content":"{}"}}]}')
         with patch.dict("os.environ", {"DEEPSEEK_API_KEY": "test-key"}):
             result = self.post({"hand": image_file(), "consent": "yes"})
             self.assertEqual(result.status_code, 502)
@@ -238,10 +243,95 @@ class PhotoAnalysisTests(unittest.TestCase):
         ]
         with patch.dict("os.environ", {"DEEPSEEK_API_KEY": "test-key"}):
             for body in responses:
-                response.read.return_value = body
+                response_body(response, body)
                 result = self.post({"hand": image_file(), "consent": "yes"})
                 self.assertEqual(result.status_code, 502)
         self.assertEqual(connection.call_count, len(responses))
+
+    @patch("app.http.client.HTTPSConnection")
+    def test_timeout_has_structured_error_without_retry(self, connection):
+        connection.return_value.request.side_effect = TimeoutError("test timeout")
+        with patch.dict("os.environ", {"DEEPSEEK_API_KEY": "test-key"}):
+            result = self.post({"hand": image_file(), "consent": "yes"})
+        self.assertEqual(result.status_code, 504)
+        self.assertEqual(result.json["code"], "ANALYSIS_TIMEOUT")
+        self.assertEqual(connection.call_count, 1)
+        connection.return_value.close.assert_called_once()
+
+    @patch("app.http.client.HTTPSConnection")
+    def test_rate_limit_is_not_automatically_retried(self, connection):
+        response = connection.return_value.getresponse.return_value
+        response.status = 429
+        response_body(response, b"provider error")
+        with patch.dict("os.environ", {"DEEPSEEK_API_KEY": "test-key"}):
+            result = self.post({"hand": image_file(), "consent": "yes"})
+        self.assertEqual(result.status_code, 429)
+        self.assertEqual(result.json["code"], "RATE_LIMITED")
+        self.assertEqual(connection.call_count, 1)
+        self.assertNotIn("provider error", result.json["error"])
+
+    @patch("app.http.client.HTTPSConnection")
+    def test_oversized_response_is_rejected_without_retry(self, connection):
+        response = connection.return_value.getresponse.return_value
+        response.status = 200
+        response_body(response, b" " * (32 * 1024 + 1))
+        with patch.dict("os.environ", {"DEEPSEEK_API_KEY": "test-key"}):
+            result = self.post({"hand": image_file(), "consent": "yes"})
+        self.assertEqual(result.status_code, 502)
+        self.assertEqual(result.json["code"], "INVALID_RESPONSE")
+        self.assertEqual(connection.call_count, 1)
+
+    @patch("app.http.client.HTTPSConnection")
+    def test_unknown_photo_type_is_rejected_before_calling_provider(self, connection):
+        with patch.dict("os.environ", {"DEEPSEEK_API_KEY": "test-key"}):
+            result = self.post({"hand": image_file(), "inventory": image_file(), "consent": "yes"})
+        self.assertEqual(result.status_code, 400)
+        self.assertEqual(result.json["code"], "INVALID_UPLOAD")
+        connection.assert_not_called()
+
+    @patch("app.http.client.HTTPSConnection")
+    def test_blank_retry_respects_remaining_budget(self, connection):
+        response = connection.return_value.getresponse.return_value
+        response.status = 200
+        body = b'{"choices":[{"finish_reason":"stop","message":{"content":" "}}]}'
+        now = [0.0]
+        chunks = iter([body, b"", body])
+
+        def read_chunk(_size):
+            chunk = next(chunks)
+            if chunk:
+                now[0] = 34.0 if now[0] == 0 else 36.0
+            return chunk
+
+        response.read1.side_effect = read_chunk
+        with patch.dict("os.environ", {"DEEPSEEK_API_KEY": "test-key"}), patch(
+            "app.time.monotonic", side_effect=lambda: now[0]
+        ):
+            result = self.post({"hand": image_file(), "consent": "yes"})
+        self.assertEqual(result.status_code, 504)
+        self.assertEqual(connection.call_count, 2)
+        self.assertEqual(connection.call_args_list[1].kwargs["timeout"], 1.0)
+
+    @patch("app.http.client.HTTPSConnection")
+    def test_duplicate_outer_json_field_is_rejected(self, connection):
+        response = connection.return_value.getresponse.return_value
+        response.status = 200
+        response_body(response, b'{"choices":[],"choices":[]}')
+        with patch.dict("os.environ", {"DEEPSEEK_API_KEY": "test-key"}):
+            result = self.post({"hand": image_file(), "consent": "yes"})
+        self.assertEqual(result.status_code, 502)
+        self.assertEqual(result.json["code"], "INVALID_RESPONSE")
+        self.assertEqual(connection.call_count, 1)
+
+    @patch("app.http.client.HTTPSConnection")
+    def test_invalid_key_is_rejected_without_exposing_it(self, connection):
+        key = "dummy-key\ninvalid"
+        with patch.dict("os.environ", {"DEEPSEEK_API_KEY": key}):
+            result = self.post({"hand": image_file(), "consent": "yes"})
+        self.assertEqual(result.status_code, 503)
+        self.assertEqual(result.json["code"], "INVALID_CONFIGURATION")
+        self.assertNotIn("dummy-key", result.json["error"])
+        connection.assert_not_called()
 
 
 if __name__ == "__main__":

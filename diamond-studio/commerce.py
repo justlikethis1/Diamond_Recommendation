@@ -1,0 +1,196 @@
+import json
+import re
+import sqlite3
+import uuid
+from contextlib import contextmanager
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parent
+THEMES = [
+    {"id": "minimal", "name": "Quiet Spark", "subtitle": "松弛微光", "copy": "轻巧线条与清透光点，让日常自在闪耀。", "audience": "偏爱简约与轻盈设计"},
+    {"id": "romantic", "name": "Soft Ceremony", "subtitle": "温柔仪式", "copy": "柔和轮廓与细密点缀，留住值得纪念的心意。", "audience": "偏爱细腻与柔和设计"},
+    {"id": "bold", "name": "After Hours", "subtitle": "出场时刻", "copy": "现代轮廓与醒目细节，为造型增加辨识度。", "audience": "偏爱个性与现代设计"}
+]
+
+
+class CommerceError(ValueError):
+    def __init__(self, message, status=400):
+        super().__init__(message)
+        self.status = status
+
+
+@contextmanager
+def connect(path):
+    connection = sqlite3.connect(path, timeout=10)
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys=ON")
+    try:
+        with connection:
+            yield connection
+    finally:
+        connection.close()
+
+
+def initialize(path):
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    with connect(path) as db:
+        db.execute("PRAGMA journal_mode=WAL")
+        db.executescript("""
+            CREATE TABLE IF NOT EXISTS products (
+                id TEXT PRIMARY KEY, data TEXT NOT NULL, cost INTEGER NOT NULL,
+                floor INTEGER NOT NULL, case_size INTEGER NOT NULL, tiers TEXT NOT NULL,
+                deadline TEXT, days INTEGER, source TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS clients (id TEXT PRIMARY KEY, consent INTEGER NOT NULL DEFAULT 0);
+            CREATE TABLE IF NOT EXISTS events (
+                id INTEGER PRIMARY KEY, client TEXT NOT NULL REFERENCES clients(id),
+                product TEXT NOT NULL REFERENCES products(id), type TEXT NOT NULL,
+                exposure TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(client, exposure, type)
+            );
+            CREATE TABLE IF NOT EXISTS reservations (
+                client TEXT NOT NULL REFERENCES clients(id), product TEXT NOT NULL REFERENCES products(id),
+                PRIMARY KEY(client,product)
+            );
+            CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        """)
+        if db.execute("SELECT 1 FROM meta WHERE key='revision'").fetchone() is None:
+            products = json.loads((ROOT / "catalog.json").read_text(encoding="utf-8"))
+            for product in products:
+                cents = round(product["price"] * 100)
+                db.execute("INSERT INTO products VALUES (?,?,?,?,?,?,?,?,?)", (
+                    product["id"], json.dumps(product, ensure_ascii=False), 0, 0, 2,
+                    json.dumps([{"quantity": 2, "price_cents": cents * 95 // 100},
+                                {"quantity": 4, "price_cents": cents * 90 // 100}]),
+                    None, None, "sample",
+                ))
+            db.execute("INSERT INTO meta VALUES ('revision','1')")
+            db.execute("INSERT INTO meta VALUES ('themes',?)", (json.dumps(THEMES, ensure_ascii=False),))
+
+
+def client_id(db, cookie):
+    if isinstance(cookie, str) and re.fullmatch(r"[a-f0-9]{32}", cookie):
+        if db.execute("SELECT 1 FROM clients WHERE id=?", (cookie,)).fetchone():
+            return cookie
+    identifier = uuid.uuid4().hex
+    db.execute("INSERT INTO clients(id) VALUES (?)", (identifier,))
+    return identifier
+
+
+def require_consent(db, client):
+    row = db.execute("SELECT consent FROM clients WHERE id=?", (client,)).fetchone()
+    if not row or not row["consent"]:
+        raise CommerceError("请先确认数据使用说明。", 403)
+
+
+def taste(db, client):
+    weights = {}
+    rows = db.execute("""
+        SELECT p.data,e.type FROM events e JOIN products p ON p.id=e.product
+        WHERE e.client=? AND e.type IN ('right','passed','saved')
+    """, (client,)).fetchall()
+    for row in rows:
+        product = json.loads(row["data"])
+        delta = {"right": 1, "saved": 1.5, "passed": -0.25}[row["type"]]
+        features = [("style", value) for value in product["styles"]]
+        features += [("metal", value) for value in product.get("metals", [])]
+        features += [("texture", product.get("texture", "unknown"))]
+        features += [("occasion", value) for value in product["occasions"]]
+        for feature, value in features:
+            if value != "unknown":
+                key = f"{feature}:{value}"
+                weights[key] = round(weights.get(key, 0) + delta, 2)
+    return {"weights": weights, "signal_count": len(rows)}
+
+
+def current_price(product, tiers, quantity):
+    price = round(product["price"] * 100)
+    for tier in tiers:
+        if quantity >= tier["quantity"]:
+            price = tier["price_cents"]
+    return price
+
+
+def catalogue(db, client):
+    counts = {row["product"]: row["n"] for row in db.execute(
+        "SELECT product,COUNT(*) n FROM reservations GROUP BY product")}
+    reserved = {row["product"] for row in db.execute("SELECT product FROM reservations WHERE client=?", (client,))}
+    result = []
+    for row in db.execute("SELECT * FROM products ORDER BY rowid"):
+        product = json.loads(row["data"])
+        tiers = json.loads(row["tiers"])
+        quantity = counts.get(row["id"], 0)
+        product.update(quantity=quantity, case_size=row["case_size"],
+                       current_price=current_price(product, tiers, quantity) / 100,
+                       tiers=[{"quantity": tier["quantity"], "price": tier["price_cents"] / 100} for tier in tiers],
+                       deadline=None, expired=False, days_in_stock=None,
+                       source="sample", reserved=row["id"] in reserved)
+        result.append(product)
+    return {"products": result, "themes": THEMES, "taste": taste(db, client),
+            "consent": bool(db.execute("SELECT consent FROM clients WHERE id=?", (client,)).fetchone()["consent"]),
+            "revision": int(db.execute("SELECT value FROM meta WHERE key='revision'").fetchone()["value"])}
+
+
+def record_event(db, client, payload):
+    require_consent(db, client)
+    product, exposure, kind = (payload.get(key) for key in ("product_id", "exposure_id", "type"))
+    if kind not in ("shown", "right", "passed", "saved") or not isinstance(exposure, str) or not re.fullmatch(r"[a-f0-9]{32}", exposure):
+        raise CommerceError("曝光或兴趣事件格式无效。")
+    if not isinstance(product, str) or not db.execute("SELECT 1 FROM products WHERE id=?", (product,)).fetchone():
+        raise CommerceError("商品不存在，请刷新。", 409)
+    prior = db.execute("SELECT product FROM events WHERE client=? AND exposure=? AND type='shown'", (client, exposure)).fetchone()
+    if prior and prior["product"] != product:
+        raise CommerceError("曝光与商品不匹配。")
+    if kind != "shown" and not prior:
+        raise CommerceError("请先查看商品，再记录兴趣。")
+    if kind in ("right", "passed") and db.execute(
+        "SELECT 1 FROM events WHERE client=? AND exposure=? AND type IN ('right','passed')", (client, exposure)
+    ).fetchone():
+        return
+    db.execute("INSERT OR IGNORE INTO events(client,product,type,exposure) VALUES (?,?,?,?)",
+               (client, product, kind, exposure))
+
+
+def reserve(db, client, payload):
+    require_consent(db, client)
+    product, active, exposure = (payload.get(key) for key in ("product_id", "active", "exposure_id"))
+    if not isinstance(product, str) or type(active) is not bool:
+        raise CommerceError("预订参数无效。")
+    if not db.execute("SELECT 1 FROM products WHERE id=?", (product,)).fetchone():
+        raise CommerceError("商品不存在，请刷新。", 409)
+    existing = db.execute("SELECT 1 FROM reservations WHERE client=? AND product=?", (client, product)).fetchone()
+    if active and not existing:
+        if not isinstance(exposure, str) or not db.execute(
+            "SELECT 1 FROM events WHERE client=? AND product=? AND exposure=? AND type='shown'",
+            (client, product, exposure),
+        ).fetchone():
+            raise CommerceError("请先查看商品，再预订。")
+        db.execute("INSERT INTO reservations VALUES (?,?)", (client, product))
+        db.execute("INSERT OR IGNORE INTO events(client,product,type,exposure) VALUES (?,?,?,?)",
+                   (client, product, "reserved", exposure))
+    elif not active and existing:
+        db.execute("DELETE FROM reservations WHERE client=? AND product=?", (client, product))
+        db.execute("INSERT INTO events(client,product,type,exposure) VALUES (?,?,?,?)",
+                   (client, product, "cancelled", uuid.uuid4().hex))
+
+
+def dashboard(db):
+    metrics = []
+    for row in db.execute("SELECT * FROM products ORDER BY rowid"):
+        product = json.loads(row["data"])
+        counts = {event["type"]: event["n"] for event in db.execute(
+            "SELECT type,COUNT(*) n FROM events WHERE product=? GROUP BY type", (row["id"],))}
+        quantity = db.execute("SELECT COUNT(*) FROM reservations WHERE product=?", (row["id"],)).fetchone()[0]
+        shown, right = counts.get("shown", 0), counts.get("right", 0)
+        metrics.append({"id": row["id"], "name": product["name"], "shown": shown, "right": right,
+                        "saved": counts.get("saved", 0), "reserved": quantity,
+                        "want_rate": right / shown if shown else None, "case_size": row["case_size"],
+                        "threshold_reached": quantity >= row["case_size"], "source": "sample"})
+    return {"products": metrics, "reserved": sum(item["reserved"] for item in metrics)}
+
+
+def reset_demo(db):
+    db.execute("DELETE FROM reservations")
+    db.execute("DELETE FROM events")
+    db.execute("UPDATE meta SET value=CAST(value AS INTEGER)+1 WHERE key='revision'")
