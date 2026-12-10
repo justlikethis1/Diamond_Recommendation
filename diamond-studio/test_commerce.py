@@ -76,6 +76,24 @@ class CommerceTests(unittest.TestCase):
         self.assertEqual((metrics["shown"], metrics["right"], metrics["want_rate"]), (1, 1, 1))
         self.assertEqual(self.state()["taste"]["signal_count"], 1)
 
+    def test_repeated_product_signals_count_once_and_latest_decision_wins(self):
+        self.post("consent", {"accepted": True})
+        first = self.shown()
+        self.post("events", {**first, "type": "right"})
+        self.post("events", {**first, "type": "saved"})
+        original = self.state()["taste"]
+        second = self.shown()
+        self.post("events", {**second, "type": "right"})
+        self.post("events", {**second, "type": "saved"})
+        repeated = self.state()["taste"]
+        self.assertEqual(repeated["weights"], original["weights"])
+        self.assertEqual(repeated["signal_count"], 4)
+        third = self.shown()
+        self.post("events", {**third, "type": "passed"})
+        changed = self.state()["taste"]
+        self.assertEqual(changed["weights"]["style:minimal"], 1.25)
+        self.assertEqual(changed["signal_count"], 5)
+
     def test_shared_reservations_unlock_and_cancel_reprice(self):
         second = app.app.test_client()
         self.post("consent", {"accepted": True})
@@ -188,7 +206,7 @@ class CommerceTests(unittest.TestCase):
         with patch.dict("os.environ", {"DEEPSEEK_API_KEY": "test-key"}):
             response = self.ai("match", payload)
             self.assertEqual(response.status_code, 200)
-            self.assertEqual([item["id"] for item in response.json["analysis"]["matches"]], ids[::-1])
+            self.assertEqual([item["id"] for item in response.json["analysis"]["matches"]], ids)
             payload["answers"]["maxBudget"] = 1
             self.assertEqual(self.ai("match", payload).status_code, 400)
             payload["answers"]["maxBudget"] = 10000

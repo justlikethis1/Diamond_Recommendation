@@ -342,9 +342,10 @@ async function interest(kind, advance = true, dragX = 0) {
 }
 function rank(answers, vision = null) {
   const style = answers.style !== "unknown" ? answers.style : answers.outfit || "unknown";
+  const budgetLimit = { low: 40, mid: 70, high: 100 }[answers.budget];
   return state.products.filter((product) => (answers.category === "unknown" || product.category === answers.category) &&
     (answers.maxBudget === undefined || product.price <= answers.maxBudget) &&
-    (answers.budget === undefined || answers.budget === "unknown" || (answers.budget === "low" ? product.price <= 40 : answers.budget === "mid" ? product.price > 40 && product.price <= 70 : product.price > 70)))
+    (budgetLimit === undefined || product.price <= budgetLimit))
     .map((product, order) => {
       let score = 0; const reasons = [];
       if (answers.category !== "unknown") reasons.push(`所选${categories[answers.category]}`);
@@ -354,12 +355,12 @@ function rank(answers, vision = null) {
       if (product.metals.includes(answers.metal) && answers.metal !== "unknown") { score += 4; reasons.push(`呼应${metals[answers.metal]}`); }
       const productFeatures = features(product);
       const preferences = productFeatures.filter((key) => state.taste.weights[key] > 0);
-      score += productFeatures.reduce((sum, key) => sum + Math.max(-3, Math.min(3, state.taste.weights[key] || 0)), 0);
+      score += productFeatures.reduce((sum, key) => sum + Math.max(-1, Math.min(1, state.taste.weights[key] || 0)), 0) / productFeatures.length / 4;
       if (preferences.length) reasons.push(`你较常选择${preferences.slice(0, 3).map(featureLabel).join("、")}`);
       if (vision) {
-        if (vision.style !== "unknown" && product.styles.includes(vision.style)) { score += 1; reasons.push("呼应照片可见风格"); }
-        if (vision.design_scale !== "unknown" && product.scales.includes(vision.design_scale)) { score += 2; reasons.push("呼应照片搭配分量"); }
-        if (vision.ring_shape !== "unknown" && product.shapes?.includes(vision.ring_shape)) { score += 3; reasons.push("呼应手部轮廓灵感"); }
+        if (vision.style !== "unknown" && product.styles.includes(vision.style)) { score += 1 / 12; reasons.push("呼应确认的照片风格线索"); }
+        if (vision.design_scale !== "unknown" && product.scales.includes(vision.design_scale)) { score += 1 / 12; reasons.push("呼应确认的搭配分量"); }
+        if (vision.ring_shape !== "unknown" && product.shapes?.includes(vision.ring_shape)) { score += 1 / 12; reasons.push("呼应确认的戒指轮廓灵感"); }
       }
       if (!reasons.length) reasons.push("自由探索当前库存");
       return { ...product, score, order, reasons };
@@ -416,7 +417,7 @@ async function refreshDashboard() {
 const questions = {
   preferences: [
     ["category", "想找哪种首饰？", categories], ["style", "喜欢哪种风格？", styles],
-    ["metal", "喜欢什么金属色？", metals], ["budget", "预算大概是？", { low: "$40及以下", mid: "$40以上–$70", high: "$70以上", unknown: "预算不限" }]
+    ["metal", "喜欢什么金属色？", metals], ["budget", "最高预算是多少？", { low: "$40", mid: "$70", high: "$100", unknown: "预算不限" }]
   ],
   lifestyle: [
     ["energy", "休息日更喜欢？", { quiet: "独处充电", social: "朋友相聚", unknown: "不确定" }],
@@ -450,7 +451,18 @@ function updateDeck(page) {
 }
 function cancelAnalysis() {
   if (analysis?.status === "pending") analysis.controller.abort();
+  document.querySelector("#photo-confirm").checked = false;
+  document.querySelector("#photo-choice").hidden = true;
   analysis = null; updateAnalysisStatus();
+}
+function showPhotoChoice(vision) {
+  const labels = [];
+  if (vision.style !== "unknown") labels.push(`穿搭风格：${styles[vision.style]}`);
+  if (vision.design_scale !== "unknown") labels.push(`设计分量：${{ delicate: "轻巧", balanced: "适中", statement: "醒目" }[vision.design_scale]}`);
+  if (vision.ring_shape !== "unknown") labels.push(`戒指轮廓：${{ round: "圆形", elongated: "纵向", geometric: "几何" }[vision.ring_shape]}`);
+  document.querySelector("#photo-confirm").checked = false;
+  document.querySelector("#photo-choice").hidden = !labels.length;
+  document.querySelector("#photo-clues").textContent = labels.join(" · ");
 }
 function exactObject(value, fields) {
   return value && typeof value === "object" && !Array.isArray(value) &&
@@ -511,14 +523,14 @@ function startAnalysis(retry = false) {
 }
 function renderProfile(answers, vision) {
   const style = answers.style !== "unknown" ? answers.style : answers.outfit;
-  const budget = answers.budget === "unknown" ? "不限" : { low: "$40及以下", mid: "$40以上–$70", high: "$70以上" }[answers.budget];
+  const budget = answers.budget === "unknown" ? "不限" : { low: "≤ $40", mid: "≤ $70", high: "≤ $100" }[answers.budget];
   if (mode === "find") document.querySelector("#find-summary").textContent =
     `问卷条件：${categories[answers.category]} · 预算${budget}（示意价格） · ${styles[style]} · ${occasions[answers.occasion]}。`;
   document.querySelector("#profile-title").textContent = style === "unknown" ? "自由探索中" : `${styles[style]}设计偏好`;
   document.querySelector("#profile-description").textContent = `你选择了${categories[answers.category]}，偏好${styles[style]}风格、${metals[answers.metal]}。这些是你填写的偏好，不是对性格的推断。`;
   document.querySelector("#profile-rhythm").textContent = `${answers.energy === "quiet" ? "你选择了独处充电。" : answers.energy === "social" ? "你选择了朋友相聚。" : "生活节奏可以保持开放。"} ${answers.pace === "planned" ? "新计划倾向提前安排。" : answers.pace === "spontaneous" ? "新计划倾向随心调整。" : "计划方式按当下需要选择。"} `;
   document.querySelector("#profile-inspiration").textContent = `佩戴场合：${occasions[answers.occasion]}。轻巧设计适合自在切换，醒目设计可成为造型重点；最终仍由你选择。`;
-  const rows = [["问卷场合", occasions[answers.occasion]], ["预算档位", budget]];
+  const rows = [["问卷场合", occasions[answers.occasion]], ["预算上限", budget]];
   for (const kind of ["hand", "face", "body"]) rows.push([{ hand: "手部", face: "面部", body: "全身" }[kind], vision?.observations[kind] || (photos[kind] ? !analysis ? "仅用问卷，未采用照片线索" : analysis.status === "error" ? "分析失败，请重试或仅用问卷" : "分析中，请稍等" : "未上传")]);
   rows.push(["风格对照", !vision ? "尚无照片风格线索" : vision.style === "unknown" || style === "unknown" ? "线索不足，不做判断" : vision.style === style ? "问卷与照片可见风格一致" : "两者不同，风格匹配优先参考问卷"]);
   rows.push(["搭配灵感", vision?.suggestion || "照片仅作参考，未完成分析时不会进入照片推荐"]);
@@ -531,9 +543,14 @@ async function finishProfile(task, snapshot) {
   if (analysis !== task || profile !== snapshot || revision !== snapshot.revision) return;
   renderProfile(snapshot.answers, task.result);
   if (task.status === "ready") {
-    renderSelection(rank(snapshot.answers, task.result).slice(0, 3)); reportReady = true;
+    showPhotoChoice(task.result);
+    renderSelection(rank(snapshot.answers).slice(0, 3)); reportReady = true;
   }
 }
+document.querySelector("#photo-confirm").addEventListener("change", (event) => {
+  if (!profile || analysis?.status !== "ready" || !reportReady) return;
+  renderSelection(rank(profile.answers, event.currentTarget.checked ? analysis.result : null).slice(0, 3));
+});
 document.querySelector("#start-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (consentUpdateInProgress) return;
@@ -657,7 +674,7 @@ function aiDescription(kind, analysis) {
     `${state.products.find((product) => product.id === item.id)?.name || item.id}\n${styles[item.style]} / ${metals[item.metal]} / ${textures[item.texture]} / ${occasions[item.occasion]}\n${item.summary}`).join("\n\n");
   if (kind === "profile") return `大模型偏好画像 · 选择摘要，不是人格测评\n${analysis.title}\n${analysis.summary}\n` +
     analysis.evidence.map((item) => `${featureLabel(item.tag)}：${item.reason}`).join("\n");
-  return "大模型匹配参考 · 类型与预算仍由规则严格过滤\n" + analysis.matches.map((item) =>
+  return "大模型匹配参考 · 不改变规则排序\n" + analysis.matches.map((item) =>
     `${state.products.find((product) => product.id === item.id)?.name || item.id}：${item.reason}`).join("\n\n");
 }
 function validAIResult(result, kind, snapshot) {
@@ -714,17 +731,18 @@ document.querySelectorAll("[data-ai]").forEach((button) => button.addEventListen
     if (generation !== aiGeneration || kind !== "stock" && !state?.consent) return;
     if (aiSnapshot(kind).key !== snapshot.key) { status.textContent = "选择已变化，本次结果不再采用；请按新条件重新分析。"; return; }
     if (!validAIResult(result, kind, snapshot)) throw new Error("大模型结果结构无效，请重试。");
+    if (kind === "match") {
+      result.analysis.matches = snapshot.payload.ids.map((id) => result.analysis.matches.find((item) => item.id === id));
+    }
     const description = aiDescription(kind, result.analysis);
     if (kind === "match") {
       const matches = result.analysis.matches;
       if (currentPage === "terminal") {
-        const items = matches.map((item) => {
-          const product = selected.find((candidate) => candidate.id === item.id);
+        const items = selected.map((product) => {
+          const item = matches.find((match) => match.id === product.id);
           return { ...product, reasons: [...product.reasons.filter((reason) => !reason.startsWith("大模型参考：")), `大模型参考：${item.reason}`] };
         });
-        if (items.every((item, position) => item.id === selected[position].id)) {
-          updateSelectionReasons(items);
-        } else renderSelection(items);
+        updateSelectionReasons(items);
       }
     }
     aiCache.set(cacheKey, result);
@@ -782,6 +800,8 @@ document.querySelector("#journey").addEventListener("change", () => { revision +
 document.querySelector("#journey").addEventListener("submit", (event) => {
   findContext = null;
   event.preventDefault(); const answers = Object.fromEntries(new FormData(event.currentTarget)); const task = startAnalysis();
+  document.querySelector("#photo-confirm").checked = false;
+  document.querySelector("#photo-choice").hidden = true;
   profile = { answers, revision }; recommendationEntry = "results"; reportReady = !task;
   renderProfile(answers, null); if (!task) renderSelection(rank(answers).slice(0, 3));
   location.hash = "results"; if (task) finishProfile(task, profile);

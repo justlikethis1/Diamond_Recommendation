@@ -87,12 +87,20 @@ def require_consent(db, client):
 def taste(db, client):
     weights = {}
     rows = db.execute("""
-        SELECT p.data,e.type FROM events e JOIN products p ON p.id=e.product
+        SELECT e.product,p.data,e.type FROM events e JOIN products p ON p.id=e.product
         WHERE e.client=? AND e.type IN ('right','passed','saved')
+        ORDER BY e.id
     """, (client,)).fetchall()
+    choices = {}
     for row in rows:
-        product = json.loads(row["data"])
-        delta = {"right": 1, "saved": 1.5, "passed": -0.25}[row["type"]]
+        choice = choices.setdefault(row["product"], {"data": row["data"], "decision": None, "saved": False})
+        if row["type"] == "saved":
+            choice["saved"] = True
+        else:
+            choice["decision"] = row["type"]
+    for choice in choices.values():
+        product = json.loads(choice["data"])
+        delta = {None: 0, "right": 1, "passed": -0.25}[choice["decision"]] + (1.5 if choice["saved"] else 0)
         features = [("style", value) for value in product["styles"]]
         features += [("metal", value) for value in product.get("metals", [])]
         features += [("texture", product.get("texture", "unknown"))]

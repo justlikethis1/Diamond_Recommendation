@@ -584,17 +584,40 @@ class GemdropBrowserTests(unittest.TestCase):
         expect(self.page.locator("#catalog-source")).to_contain_text("授权素材")
         expect(self.page.locator("#catalog-source")).to_contain_text("不代表实际销售")
 
-    def test_questionnaire_budget_tiers_include_correct_boundaries(self):
+    def test_questionnaire_budget_limits_include_cheaper_items_and_boundaries(self):
         self.choose("find")
         tiers = self.page.evaluate("""() => Object.fromEntries(['low','mid','high'].map(budget => [
           budget, rank({category:'unknown', style:'unknown', occasion:'unknown', metal:'unknown',
                         outfit:'unknown', budget}).map(product => product.price)
         ]))""")
         self.assertIn(40, tiers["low"])
+        self.assertIn(40, tiers["mid"])
         self.assertIn(70, tiers["mid"])
+        self.assertIn(70, tiers["high"])
         self.assertTrue(all(price <= 40 for price in tiers["low"]))
-        self.assertTrue(all(40 < price <= 70 for price in tiers["mid"]))
-        self.assertTrue(all(price > 70 for price in tiers["high"]))
+        self.assertTrue(all(price <= 70 for price in tiers["mid"]))
+        self.assertTrue(all(price <= 100 for price in tiers["high"]))
+
+    def test_explicit_preferences_outrank_history_and_photo_with_stable_ties(self):
+        self.choose("find")
+        result = self.page.evaluate("""() => {
+          state.taste.weights = {'style:bold':1000, 'style:minimal':-1000, 'occasion:social':1000,
+            'occasion:daily':-1000, 'metal:silver':1000, 'metal:gold':-1000, 'texture:organic':1000};
+          const answers = {category:'earrings', maxBudget:50, style:'minimal', occasion:'daily', metal:'unknown'};
+          const vision = {style:'bold', design_scale:'statement', ring_shape:'unknown'};
+          const ranked = rank(answers, vision);
+          const repeat = rank(answers, vision);
+          state.taste.weights = {'style:minimal':1000, 'metal:silver':1000, 'texture:smooth':1000,
+            'occasion:daily':1000, 'style:bold':-1000, 'metal:gold':-1000, 'texture:organic':-1000};
+          const close = rank({category:'ring', maxBudget:100, style:'minimal', occasion:'unknown',
+            metal:'gold', outfit:'unknown'}, {style:'minimal', design_scale:'delicate', ring_shape:'unknown'});
+          return {ids:ranked.map(p=>p.id), repeat:repeat.map(p=>p.id), prices:ranked.map(p=>p.price),
+            close:close.map(p=>p.id)};
+        }""")
+        self.assertEqual(result["ids"], ["design-6", "design-9"])
+        self.assertEqual(result["ids"], result["repeat"])
+        self.assertTrue(all(price <= 50 for price in result["prices"]))
+        self.assertLess(result["close"].index("design-3"), result["close"].index("design-1"))
 
     def test_find_rejects_currency_and_conflicting_inputs(self):
         self.choose("find")
@@ -682,6 +705,31 @@ class GemdropBrowserTests(unittest.TestCase):
         self.visible_page("recommendations")
         self.assertEqual(len(calls), 1)
 
+    def test_photo_clues_require_confirmation_and_can_be_removed(self):
+        self.page.route("**/api/analyze-photos", lambda route: route.fulfill(json=PHOTO_RESULT))
+        self.choose("discover")
+        self.upload()
+        self.finish_questionnaire()
+        expect(self.page.locator("#photo-choice")).to_be_visible()
+        expect(self.page.locator("#photo-clues")).to_contain_text("轻巧")
+        expect(self.page.locator("#photo-clues")).to_contain_text("纵向")
+        expect(self.page.locator("#photo-confirm")).not_to_be_checked()
+        before = self.page.evaluate("selected.map(product => product.id)")
+        self.page.locator("#photo-confirm").check()
+        confirmed = self.page.evaluate("selected.map(product => product.id)")
+        self.assertNotEqual(before, confirmed)
+        self.assertTrue(self.page.evaluate("selected.some(product => product.reasons.some(reason => reason.includes('确认的')))"))
+        self.page.locator("#photo-confirm").uncheck()
+        self.assertEqual(before, self.page.evaluate("selected.map(product => product.id)"))
+        self.page.locator("#photo-confirm").check()
+        self.page.locator('a[href="#preferences"]:visible').click()
+        self.visible_page("preferences")
+        self.page.locator('[data-page="preferences"] .deck-finish').click()
+        self.page.locator('[data-page="lifestyle"] .deck-finish').click()
+        self.visible_page("results")
+        expect(self.page.locator("#photo-confirm")).not_to_be_checked()
+        self.assertEqual(before, self.page.evaluate("selected.map(product => product.id)"))
+
     def test_photo_analysis_uses_saved_authorization_not_unsaved_checkbox(self):
         calls = []
         self.page.route("**/api/analyze-photos", lambda route: (
@@ -727,9 +775,9 @@ class GemdropBrowserTests(unittest.TestCase):
             self.assertEqual(card.get_attribute("data-category"), "ring")
             price = card.get_attribute("data-price")
             assert price is not None
-            self.assertGreater(float(price), 70)
+            self.assertLessEqual(float(price), 100)
         expect(self.page.locator("#find-summary")).to_contain_text("戒指")
-        expect(self.page.locator("#find-summary")).to_contain_text("$70以上")
+        expect(self.page.locator("#find-summary")).to_contain_text("$100")
         expect(self.page.locator("#find-summary")).not_to_contain_text("耳饰")
 
     def test_invalid_photo_result_then_retry(self):
@@ -832,7 +880,7 @@ class GemdropBrowserTests(unittest.TestCase):
                 analysis = {"title": "轻巧偏好", "summary": "从实际选择归纳。", "style": "minimal",
                             "evidence": [{"tag": "style:minimal", "reason": "有喜欢记录。"}]}
             else:
-                analysis = {"matches": [{"id": identifier, "reason": "符合已筛选的类型与预算。"} for identifier in reversed(payload["ids"])]}
+                analysis = {"matches": [{"id": identifier, "reason": f"{identifier} 的搭配理由"} for identifier in reversed(payload["ids"])]}
             route.fulfill(json={"schema_version": 1, "source": "model", "kind": kind, "analysis": analysis})
 
         self.page.route("**/api/ai/*", respond)
@@ -862,7 +910,10 @@ class GemdropBrowserTests(unittest.TestCase):
         self.page.locator('[data-ai="match"]').click()
         expect(self.page.locator("#ai-match-result")).to_contain_text("大模型匹配参考")
         after = self.page.locator("#products article").evaluate_all("cards=>cards.map(card=>card.dataset.productId)")
-        self.assertEqual(after, before[::-1])
+        self.assertEqual(after, before)
+        for card in self.page.locator("#products article").all():
+            identifier = card.get_attribute("data-product-id")
+            expect(card.locator(".product-reason")).to_contain_text(f"{identifier} 的搭配理由")
         self.assertEqual(calls, ["stock", "profile", "match"])
 
     def test_optional_ai_error_preserves_local_demo(self):
