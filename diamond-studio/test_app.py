@@ -94,7 +94,7 @@ class PhotoAnalysisTests(unittest.TestCase):
         self.assertEqual(payload["model"], "deepseek-flash")
         self.assertEqual(payload["thinking"], {"type": "disabled"})
         self.assertEqual(payload["response_format"], {"type": "json_object"})
-        self.assertIn('"hand": "照片观察"', payload["messages"][0]["content"])
+        self.assertIn('"hand": "visible observation"', payload["messages"][0]["content"])
         self.assertEqual(sum(block["type"] == "image_url" for block in payload["messages"][1]["content"]), 3)
         self.assertTrue(all(block["image_url"]["detail"] == "low" for block in payload["messages"][1]["content"] if block["type"] == "image_url"))
 

@@ -1,11 +1,11 @@
 const pages = ["home", "choice", "discover", "find", "recommendations", "terminal", "gemid", "inventory", "photos", "preferences", "lifestyle", "results"];
 const consent = document.querySelector("#privacy-consent");
 const reservationDemoEnabled = document.body.dataset.reservations === "visible";
-const styles = { minimal: "简约", romantic: "浪漫", bold: "个性", unknown: "尚未分类" };
-const categories = { ring: "戒指", necklace: "项链", earrings: "耳饰", unknown: "类型不限" };
-const occasions = { daily: "日常通勤", special: "纪念时刻", social: "聚会出游", unknown: "场合不限" };
-const metals = { gold: "暖金色", rose: "玫瑰金", silver: "银白色", unknown: "金属色不限" };
-const textures = { smooth: "光洁", organic: "有机曲线", geometric: "几何线条", unknown: "线索不足" };
+const styles = { minimal: "Minimal", romantic: "Romantic", bold: "Bold", unknown: "Not set" };
+const categories = { ring: "Ring", necklace: "Necklace", earrings: "Earrings", unknown: "Any type" };
+const occasions = { daily: "Everyday", special: "Milestone", social: "Party", unknown: "Any occasion" };
+const metals = { gold: "Warm gold", rose: "Rose gold", silver: "Silver", unknown: "Any metal colour" };
+const textures = { smooth: "Smooth", organic: "Organic curves", geometric: "Geometric lines", unknown: "Not enough clues" };
 let state = null;
 let mode = null;
 let selected = [];
@@ -33,7 +33,7 @@ const deckIndex = { preferences: 0, lifestyle: 0 };
 function notify(message) { document.querySelector("#system-notice").textContent = message; }
 function money(value) { return `¥${Number(value).toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`; }
 function displayPrice(product) { return reservationDemoEnabled ? product.current_price : product.price; }
-function sourceLabel() { return reservationDemoEnabled ? "样例商品 / 样例条款" : "设计示意"; }
+function sourceLabel() { return reservationDemoEnabled ? "Sample product / sample terms" : "Design mock-up"; }
 async function api(url, payload, timeoutMs = 12000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -42,12 +42,12 @@ async function api(url, payload, timeoutMs = 12000) {
   try {
     const response = await fetch(url, { method: payload ? "POST" : "GET", signal: controller.signal,
       ...(payload ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) } : {}) });
-    if (!response.headers.get("Content-Type")?.includes("application/json")) throw new Error(`服务返回非 JSON 数据（HTTP ${response.status}）。`);
+    if (!response.headers.get("Content-Type")?.includes("application/json")) throw new Error(`The server did not return JSON (HTTP ${response.status}).`);
     const result = await response.json();
-    if (!response.ok) throw new Error(typeof result?.error === "string" ? result.error : `请求失败（HTTP ${response.status}）。`);
+    if (!response.ok) throw new Error(typeof result?.error === "string" ? result.error : `Request failed (HTTP ${response.status}).`);
     return result;
   } catch (problem) {
-    if (problem.name === "AbortError") throw new Error("请求超时，请重试。");
+    if (problem.name === "AbortError") throw new Error("The request timed out. Try again.");
     throw problem;
   } finally {
     clearTimeout(timer);
@@ -65,10 +65,10 @@ function featureLabel(key) {
 function renderGemId() {
   const entries = Object.entries(state.taste.weights).filter(([, weight]) => weight > 0).sort((a, b) => b[1] - a[1]);
   document.querySelector("#gemid-summary").textContent = entries.length
-    ? `${state.taste.signal_count} 次偏好信号中，你更常选择：${entries.slice(0, 6).map(([key]) => featureLabel(key)).join("、")}。风格可以不止一种。`
+    ? `${state.taste.signal_count} taste signal${state.taste.signal_count === 1 ? "" : "s"}. You pick more often: ${entries.slice(0, 6).map(([key]) => featureLabel(key)).join(", ")}. Style is not one thing.`
     : state.taste.signal_count
-      ? `${state.taste.signal_count} 次偏好信号已记录，暂未形成明确的正向偏好。可以继续喜欢或收藏其他设计。`
-      : "还没有偏好信号。去 Discover 喜欢或收藏几件设计，这张卡会随选择更新。";
+      ? `${state.taste.signal_count} taste signal${state.taste.signal_count === 1 ? "" : "s"} recorded, but no clear positive taste yet. Keep liking or saving other designs.`
+      : "No taste signals yet. Like or save designs in Discover. This card updates with each choice.";
   document.querySelector("#gemid-tags").replaceChildren(...entries.map(([key, weight]) => {
     const item = document.createElement("span"); item.textContent = `${featureLabel(key)} · ${weight}`; return item;
   }));
@@ -77,10 +77,10 @@ function renderGemId() {
     const tile = document.createElement("a"); tile.className = "reservation-tile"; tile.href = invitationUrl(product);
     const image = document.createElement("img"); image.src = product.image; image.alt = product.name;
     const title = document.createElement("strong"); title.textContent = product.name;
-    const info = document.createElement("span"); info.textContent = `${product.quantity} / ${product.case_size} 份 · 暂定 ${money(product.current_price)} · 继续查看 ↗`;
+    const info = document.createElement("span"); info.textContent = `${product.quantity} / ${product.case_size} · ${money(product.current_price)} for now · View again ↗`;
     tile.append(image, title, info); return tile;
   }));
-  if (!reserved.length) document.querySelector("#my-reservations").textContent = "还没有演示预订。找到喜欢的设计后，可以免费预订并邀请朋友。";
+  if (!reserved.length) document.querySelector("#my-reservations").textContent = "No demo reservations yet. Find a design you like, reserve it for free and invite friends.";
   updateAIViews();
 }
 function invitationUrl(product) {
@@ -90,9 +90,9 @@ function invitationUrl(product) {
 function invitedProduct() { return reservationDemoEnabled ? state?.products.find((product) => product.id === new URL(location.href).searchParams.get("item")) : null; }
 function openInvitation(product) {
   setMode("discover"); recommendationEntry = "discover"; reportReady = true;
-  renderSelection([{ ...product, reasons: ["朋友邀请的同款设计", "按同一 SKU 共同预订"] }]);
+  renderSelection([{ ...product, reasons: ["The same design from a friend", "Reserve the same SKU together"] }]);
   document.querySelector("#recommendation-title").textContent = product.name;
-  document.querySelector("#recommendation-summary").textContent = "朋友的邀请已经送到。免费演示预订，同款人数达到样例箱规后解锁价格；未付款、未发货。";
+  document.querySelector("#recommendation-summary").textContent = "Your friend's invite is here. Free demo reservation. The sample price unlocks at the case size; no payment, no shipping.";
   location.hash = "recommendations";
 }
 function renderDrops(container, products, interactive) {
@@ -105,17 +105,17 @@ function renderDrops(container, products, interactive) {
     members.slice(0, 3).forEach((product) => {
       const image = document.createElement("img"); image.src = product.image; image.alt = product.name; card.querySelector(".drop-collage").append(image);
     });
-    card.querySelector(".eyebrow").textContent = `${theme.subtitle} / ${members.length} 款`;
+    card.querySelector(".eyebrow").textContent = `${theme.subtitle} / ${members.length} designs`;
     card.querySelector("h2").textContent = theme.name;
     card.querySelector("p").textContent = theme.copy;
-    card.querySelector("small").textContent = `规则分组 · 固定样例标签 · ${theme.audience}`;
+    card.querySelector("small").textContent = `Rule grouping · fixed sample tags · ${theme.audience}`;
     card.querySelector(".drop-card-bottom span").textContent = reservationDemoEnabled
-      ? `${members.reduce((sum, product) => sum + product.quantity, 0)} 份共享预订` : `${members.length} 款设计`;
+      ? `${members.reduce((sum, product) => sum + product.quantity, 0)} shared reservations` : `${members.length} designs`;
     if (interactive) {
-      const button = document.createElement("button"); button.className = "text-button"; button.type = "button"; button.dataset.drop = theme.id; button.textContent = "探索这一 Drop ↗";
+      const button = document.createElement("button"); button.className = "text-button"; button.type = "button"; button.dataset.drop = theme.id; button.textContent = "Open this drop ↗";
       button.addEventListener("click", () => {
         cancelAnalysis(); profile = null; recommendationEntry = "discover"; reportReady = true;
-        renderSelection(members.map((product) => ({ ...product, reasons: [`属于 ${theme.name}`, `主风格：${styles[theme.id]}`] })));
+        renderSelection(members.map((product) => ({ ...product, reasons: [`Part of ${theme.name}`, `Main style: ${styles[theme.id]}`] })));
         document.querySelector("#recommendation-title").textContent = `${theme.name} · ${theme.subtitle}`;
         document.querySelector("#recommendation-summary").textContent = theme.copy;
         location.hash = "recommendations";
@@ -142,7 +142,7 @@ function applyState(next) {
   if (!next || !Array.isArray(next.products) || !Array.isArray(next.themes) || !next.taste ||
       !next.taste.weights || typeof next.taste.weights !== "object" || Array.isArray(next.taste.weights) ||
       !Number.isSafeInteger(next.taste.signal_count) || next.taste.signal_count < 0 ||
-      typeof next.consent !== "boolean" || !Number.isSafeInteger(next.revision) || next.revision < 1) throw new Error("商品目录响应格式无效。");
+      typeof next.consent !== "boolean" || !Number.isSafeInteger(next.revision) || next.revision < 1) throw new Error("The catalogue response is not valid.");
   if (state && next.revision < state.revision) { console.warn("Discarded outdated catalogue response."); return; }
   const changed = state && state.revision !== next.revision;
   const revoked = state?.consent && !next.consent;
@@ -164,8 +164,8 @@ function applyState(next) {
   if (!changed) {
     document.querySelectorAll("#discover-drops [data-drop-id]").forEach((card) => {
       const count = next.products.filter((product) => product.styles[0] === card.dataset.dropId).reduce((sum, product) => sum + product.quantity, 0);
-      card.querySelector(".drop-card-bottom span").textContent = reservationDemoEnabled ? `${count} 份共享预订`
-        : `${next.products.filter((product) => product.styles[0] === card.dataset.dropId).length} 款设计`;
+      card.querySelector(".drop-card-bottom span").textContent = reservationDemoEnabled       ? `${count} shared reservations`
+        : `${next.products.filter((product) => product.styles[0] === card.dataset.dropId).length} designs`;
     });
   }
   const invited = invitedProduct(), notice = document.querySelector("#invite-notice");
@@ -221,7 +221,7 @@ function showPage() {
   const heading = document.querySelector(`[data-page="${page}"] h1`);
   if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
   window.scrollTo(0, 0);
-  document.title = `${{     home: "Good design, just unseen", choice: "选择购物意图", discover: "Discover", find: "Find", inventory: "供应商工作台", gemid: "GEM ID", terminal: "匹配设计", recommendations: "主题设计", photos: "可选照片", preferences: "珠宝偏好", lifestyle: "生活场景", results: "匹配报告" }[page]} | GEMDROP`;
+  document.title = `${{     home: "Good design, just unseen", choice: "Choose intent", discover: "Discover", find: "Find",     inventory: "Supplier dashboard", gemid: "GEM ID", terminal: "Matched designs", recommendations: "Designs for you", photos: "Optional photos", preferences: "Jewellery taste", lifestyle: "Your life", results: "Match report" }[page]} | GEMDROP`;
 }
 const exposureObserver = new IntersectionObserver((entries) => {
   if (entries.some((entry) => entry.isIntersecting && entry.target.dataset.stackPosition === "0")) ensureShown();
@@ -235,7 +235,7 @@ async function ensureShown() {
   exposure = task;
   task.promise = api("/api/commerce/events", { product_id: product.id, exposure_id: task.id, type: "shown" })
     .then(() => true).catch((problem) => {
-      if (exposure === task) { notify(`曝光记录失败：${problem.message}`); exposure = null; }
+      if (exposure === task) { notify(`Could not record the view: ${problem.message}`); exposure = null; }
       else console.warn("Discarded exposure error after leaving the card:", problem.message);
       return false;
     });
@@ -262,21 +262,21 @@ function updateProductControls() {
   });
   const reserve = document.querySelector("#reserve-product");
   reserve.disabled = !reservationDemoEnabled || busy || !product || (product.expired && !product.reserved);
-  reserve.textContent = product?.reserved ? "取消预订" : "免费预订";
+  reserve.textContent = product?.reserved ? "Cancel reservation" : "Free reserve";
   document.querySelector("#invite-friends").disabled = !reservationDemoEnabled || !product || busy;
   document.querySelector("#reservation-progress").textContent = product
-    ? `${product.quantity} / ${product.case_size} 份 · ${product.quantity >= product.case_size ? "足够至少一箱" : "等待整箱"} · ${sourceLabel(product)}` : "没有可预订的设计";
+    ? `${product.quantity} / ${product.case_size} reserved · ${product.quantity >= product.case_size ? "Enough for one case" : "Waiting for a case"} · ${sourceLabel(product)}` : "No design to reserve";
   document.querySelector("#price-tiers").replaceChildren(...(product?.tiers || []).map((tier) => {
-    const tag = document.createElement("span"); tag.textContent = `${tier.quantity} 份 → ${money(tier.price)}`; return tag;
+    const tag = document.createElement("span"); tag.textContent = `${tier.quantity} people → ${money(tier.price)}`; return tag;
   }));
   document.querySelector("#supplier-deadline").textContent = product?.deadline
-    ? `${product.expired ? "已截止" : "供应商截止"}：${new Date(product.deadline).toLocaleString("zh-CN")}`
-    : "供应商未提供截止时间 · 不设置倒计时";
+    ? `${product.expired ? "Closed" : "Supplier deadline"}: ${new Date(product.deadline).toLocaleString("en-GB")}`
+    : "No supplier deadline · no countdown";
   if (product) {
     const card = cards[index]; card.querySelector(".product-bottom strong").textContent = money(displayPrice(product));
     document.querySelector("#catalog-source").textContent = reservationDemoEnabled
-      ? `${sourceLabel(product)}。当前价格按人数暂定，可随取消回升；未付款、未锁价、未发货。`
-      : "商品图片与价格为设计示意，仅供搭配参考。";
+      ? `${sourceLabel(product)}. The price is provisional and follows the number of people; it can rise again if someone cancels. No payment, no locked price, no shipping.`
+      : "Product images and prices are design samples, for styling reference only.";
   }
   exposureObserver.disconnect();
   if (cards[index] && ["recommendations", "terminal"].includes(currentPage)) exposureObserver.observe(cards[index]);
@@ -284,18 +284,18 @@ function updateProductControls() {
 function renderSelection(items) {
   selected = items; index = 0; exposure = null;
   document.querySelector("#product-empty").hidden = items.length > 0;
-  document.querySelector("#product-empty").textContent = "当前库存没有符合条件的设计，请返回调整预算或类型。不使用超预算兜底。";
-  document.querySelector("#reservation-feedback").textContent = "免费预订可取消；每个匿名浏览器每款一份。兴趣信号与预订分开记录。";
+  document.querySelector("#product-empty").textContent = "No design in stock fits these filters. Go back and change the budget or type. We do not show over-budget designs.";
+  document.querySelector("#reservation-feedback").textContent = "Free reservations can be cancelled; one per anonymous browser per design. Interest signals and reservations are recorded separately.";
   document.querySelector("#products").replaceChildren(...items.map((product) => {
     const card = document.createElement("article"); card.dataset.productId = product.id; card.dataset.category = product.category; card.dataset.price = product.price;
-    card.innerHTML = '<div class="product-image" role="img"><span class="product-badge"></span><span class="swipe-stamp stamp-like">喜欢</span><span class="swipe-stamp stamp-pass">跳过</span></div><div class="product-info"><span class="product-type"></span><h3></h3><div class="product-description"><span class="product-detail-label">设计美感</span><p class="design-description"></p><span class="product-detail-label">搭配方向</span><p class="design-audience"></p><span class="product-reason"></span></div><div class="product-bottom"><strong></strong><span>当前暂定价格</span></div></div>';
+    card.innerHTML = '<div class="product-image" role="img"><span class="product-badge"></span><span class="swipe-stamp stamp-like">LIKE</span><span class="swipe-stamp stamp-pass">SKIP</span></div><div class="product-info"><span class="product-type"></span><h3></h3><div class="product-description"><span class="product-detail-label">Design look</span><p class="design-description"></p><span class="product-detail-label">Styling direction</span><p class="design-audience"></p><span class="product-reason"></span></div><div class="product-bottom"><strong></strong><span>Current provisional price</span></div></div>';
     card.querySelector(".product-image").style.backgroundImage = `url("${product.image}")`; card.querySelector(".product-image").setAttribute("aria-label", product.name);
     card.querySelector(".product-badge").textContent = "DEMO DESIGN";
     card.querySelector(".product-type").textContent = product.english; card.querySelector("h3").textContent = product.name;
     card.querySelector(".design-description").textContent = product.description; card.querySelector(".design-audience").textContent = product.audience;
-    card.querySelector(".product-reason").textContent = `匹配依据：${product.reasons.join("、")}`;
+    card.querySelector(".product-reason").textContent = `Match reason: ${product.reasons.join(", ")}`;
     card.querySelector(".product-bottom strong").textContent = money(displayPrice(product));
-    card.querySelector(".product-bottom span").textContent = reservationDemoEnabled ? "当前暂定价格" : "示意价格";
+    card.querySelector(".product-bottom span").textContent = reservationDemoEnabled ? "Current provisional price" : "Sample price";
     return card;
   }));
   updateProductControls();
@@ -304,7 +304,7 @@ function updateSelectionReasons(items) {
   selected = items;
   document.querySelectorAll("#products article").forEach((card) => {
     const product = items.find((item) => item.id === card.dataset.productId);
-    if (product) card.querySelector(".product-reason").textContent = `匹配依据：${product.reasons.join("、")}`;
+    if (product) card.querySelector(".product-reason").textContent = `Match reason: ${product.reasons.join(", ")}`;
   });
 }
 function moveProduct(direction, dragX = 0) {
@@ -325,14 +325,14 @@ async function interest(kind, advance = true, dragX = 0) {
   busy = true; updateProductControls();
   try {
     if (!await shown || !isCurrentExposure(task)) return;
-    if (kind === "saved" ? task.saved : task.decision) { notify("这次选择已记录，请查看其他设计或使用尚未记录的操作。"); return; }
+    if (kind === "saved" ? task.saved : task.decision) { notify("This choice is already recorded. Open another design or use a control you have not used."); return; }
     const result = await api("/api/commerce/events", { product_id: product.id, exposure_id: task.id, type: kind });
     if (!isCurrentExposure(task)) return;
     if (!result?.taste?.weights || typeof result.taste.weights !== "object" ||
-        !Number.isSafeInteger(result.taste.signal_count)) throw new Error("偏好记录响应格式无效，请刷新核对。");
+        !Number.isSafeInteger(result.taste.signal_count)) throw new Error("The taste response has an invalid format. Refresh and check.");
     if (kind === "saved") task.saved = true; else task.decision = kind;
     state.taste = result.taste; renderGemId();
-    notify(kind === "saved" ? "收藏已记录，设计偏好已更新。" : kind === "right" ? "喜欢已记录，偏好统计已更新。" : "跳过已记录，偏好统计已更新。");
+    notify(kind === "saved" ? "Saved. Your design taste is updated." : kind === "right" ? "Liked. Taste stats are updated." : "Skipped. Taste stats are updated.");
     if (advance && activeProduct()?.id === product.id && exposure === task) moveProduct(1, dragX);
   } catch (problem) {
     if (isCurrentExposure(task)) notify(problem.message);
@@ -347,44 +347,44 @@ function rank(answers, vision = null) {
     (answers.budget === undefined || answers.budget === "unknown" || (answers.budget === "low" ? product.price <= 5000 : answers.budget === "mid" ? product.price > 5000 && product.price <= 10000 : product.price > 10000)))
     .map((product, order) => {
       let score = 0; const reasons = [];
-      if (answers.category !== "unknown") reasons.push(`所选${categories[answers.category]}`);
-      if (answers.maxBudget !== undefined || answers.budget && answers.budget !== "unknown") reasons.push("示意价格符合预算");
-      if (product.styles.includes(style) && style !== "unknown") { score += 3; reasons.push(`呼应${styles[style]}偏好`); }
-      if (product.occasions.includes(answers.occasion) && answers.occasion !== "unknown") { score += 2; reasons.push(`适合${occasions[answers.occasion]}`); }
-      if (product.metals.includes(answers.metal) && answers.metal !== "unknown") { score += 4; reasons.push(`呼应${metals[answers.metal]}`); }
+      if (answers.category !== "unknown") reasons.push(`Chosen type: ${categories[answers.category]}`);
+      if (answers.maxBudget !== undefined || answers.budget && answers.budget !== "unknown") reasons.push("Sample price fits the budget");
+      if (product.styles.includes(style) && style !== "unknown") { score += 3; reasons.push(`Matches ${styles[style]} taste`); }
+      if (product.occasions.includes(answers.occasion) && answers.occasion !== "unknown") { score += 2; reasons.push(`Fits ${occasions[answers.occasion]}`); }
+      if (product.metals.includes(answers.metal) && answers.metal !== "unknown") { score += 4; reasons.push(`Matches ${metals[answers.metal]}`); }
       const productFeatures = features(product);
       const preferences = productFeatures.filter((key) => state.taste.weights[key] > 0);
       score += productFeatures.reduce((sum, key) => sum + Math.max(-3, Math.min(3, state.taste.weights[key] || 0)), 0);
-      if (preferences.length) reasons.push(`你较常选择${preferences.slice(0, 3).map(featureLabel).join("、")}`);
+      if (preferences.length) reasons.push(`You often pick ${preferences.slice(0, 3).map(featureLabel).join(", ")}`);
       if (vision) {
-        if (vision.style !== "unknown" && product.styles.includes(vision.style)) { score += 1; reasons.push("呼应照片可见风格"); }
-        if (vision.design_scale !== "unknown" && product.scales.includes(vision.design_scale)) { score += 2; reasons.push("呼应照片搭配分量"); }
-        if (vision.ring_shape !== "unknown" && product.shapes?.includes(vision.ring_shape)) { score += 3; reasons.push("呼应手部轮廓灵感"); }
+        if (vision.style !== "unknown" && product.styles.includes(vision.style)) { score += 1; reasons.push("Matches the style seen in the photo"); }
+        if (vision.design_scale !== "unknown" && product.scales.includes(vision.design_scale)) { score += 2; reasons.push("Matches the styling scale in the photo"); }
+        if (vision.ring_shape !== "unknown" && product.shapes?.includes(vision.ring_shape)) { score += 3; reasons.push("Matches the hand shape in the photo"); }
       }
-      if (!reasons.length) reasons.push("自由探索当前库存");
+      if (!reasons.length) reasons.push("Free browse of current stock");
       return { ...product, score, order, reasons };
     }).sort((a, b) => b.score - a.score || a.order - b.order);
 }
 function parseFind() {
   const answers = { ...Object.fromEntries(new FormData(document.querySelector("#find-form"))), metal: "unknown", outfit: "unknown" };
   const query = document.querySelector("#find-query").value.trim();
-  if (/\$|美元|港币|\b(?:usd|hkd)\b/i.test(query)) throw new Error("当前库存只接受人民币预算，不自动换算 HK$ 或美元。");
+  if (/\$|美元|港币|\b(?:usd|hkd)\b/i.test(query)) throw new Error("Stock prices are in RMB only. We do not convert HK$ or USD.");
   const budgetQuery = query.replace(/\d{1,3}(?:,\d{3})+(?!\d)/g, (number) => number.replaceAll(",", ""));
   const matches = [...budgetQuery.matchAll(/(?:预算|上限|budget)\s*[:：]?\s*[¥￥]?\s*([+-]?\d+(?:\.\d+)?)\s*(万|千)?(?![\d.a-z+-]|\s*[万千])/gi),
     ...budgetQuery.matchAll(/[¥￥]\s*([+-]?\d+(?:\.\d+)?)\s*(万|千)?(?![\d.a-z+-]|\s*[万千])/gi),
     ...budgetQuery.matchAll(/(?<![\d.a-z+-])([+-]?\d+(?:\.\d+)?)\s*(万|千)?\s*元/gi)];
   const budgets = new Set(matches.map((match) => Number(match[1]) * (match[2] === "万" ? 10000 : match[2] === "千" ? 1000 : 1)));
-  if (budgets.size > 1) throw new Error("检测到不同预算，请只保留一个上限。");
-  if (!budgets.size && /预算|上限|budget|[¥￥]|元/i.test(query)) throw new Error("无法识别文本预算，请使用「预算5000元」或下方选项。");
+  if (budgets.size > 1) throw new Error("More than one budget found. Keep one cap.");
+  if (!budgets.size && /预算|上限|budget|[¥￥]|元/i.test(query)) throw new Error("Cannot read the budget. Use “budget 5000” or the fields below.");
   answers.maxBudget = budgets.size ? [...budgets][0] : Number(answers.maxBudget);
-  if (!Number.isSafeInteger(answers.maxBudget) || answers.maxBudget < 1 || answers.maxBudget > 1000000) throw new Error("预算必须是 1–1,000,000 元的整数。");
+  if (!Number.isSafeInteger(answers.maxBudget) || answers.maxBudget < 1 || answers.maxBudget > 1000000) throw new Error("Budget must be a whole number from 1 to 1,000,000.");
   for (const [field, patterns] of [
     ["category", [["ring", /戒指|钻戒|\bring\b/i], ["necklace", /项链|吊坠|necklace/i], ["earrings", /耳饰|耳环|耳钉|earrings?/i]]],
     ["style", [["minimal", /简约|极简|minimal/i], ["romantic", /浪漫|温柔|romantic/i], ["bold", /个性|醒目|\bbold\b/i]]],
     ["occasion", [["special", /生日|纪念|求婚|婚礼|birthday|anniversary/i], ["daily", /日常|通勤|daily/i], ["social", /聚会|出游|party/i]]]
   ]) {
     const found = patterns.filter(([, expression]) => expression.test(query));
-    if (found.length > 1) throw new Error(`检测到多个${{ category: "首饰类型", style: "风格", occasion: "场合" }[field]}，请只保留一个或使用选项。`);
+    if (found.length > 1) throw new Error(`More than one ${{ category: "type", style: "style", occasion: "occasion" }[field]} found. Keep one or use the fields.`);
     if (found.length) answers[field] = found[0][0];
   }
   return answers;
@@ -415,13 +415,13 @@ async function refreshDashboard() {
 }
 const questions = {
   preferences: [
-    ["category", "想找哪种首饰？", categories], ["style", "喜欢哪种风格？", styles],
-    ["metal", "喜欢什么金属色？", metals], ["budget", "预算大概是？", { low: "5000元内", mid: "5000–10000元", high: "10000元以上", unknown: "预算不限" }]
+    ["category", "Which jewellery type?", categories], ["style", "Which style do you like?", styles],
+    ["metal", "Which metal colour?", metals], ["budget", "Rough budget?", { low: "Under 5000", mid: "5000–10000", high: "Over 10000", unknown: "No limit" }]
   ],
   lifestyle: [
-    ["energy", "休息日更喜欢？", { quiet: "独处充电", social: "朋友相聚", unknown: "不确定" }],
-    ["pace", "面对新的计划？", { planned: "提前安排", spontaneous: "随心调整", unknown: "看情况" }],
-    ["occasion", "希望陪伴什么场合？", occasions], ["outfit", "日常穿搭更接近？", styles]
+    ["energy", "On a day off, you prefer?", { quiet: "Time alone", social: "Time with friends", unknown: "Not sure" }],
+    ["pace", "A new plan comes up?", { planned: "Plan ahead", spontaneous: "Go with it", unknown: "Depends" }],
+    ["occasion", "Which occasion is it for?", occasions], ["outfit", "Your everyday outfit is closer to?", styles]
   ]
 };
 for (const page of Object.keys(questions)) {
@@ -470,15 +470,15 @@ function validPhotoResult(result, kinds) {
 function updateAnalysisStatus() {
   if (analysis?.status !== "pending") {
     const link = document.querySelector("#results-next");
-    link.removeAttribute("aria-disabled"); link.textContent = "查看匹配设计 →";
+    link.removeAttribute("aria-disabled"); link.textContent = "See matched designs →";
   }
   document.querySelector("#questionnaire-only").hidden = !analysis || analysis.status === "ready";
   document.querySelectorAll(".photo-analysis-status").forEach((box) => {
     box.hidden = !analysis; if (!analysis) return;
     box.dataset.analysisState = analysis.status;
     const elapsed = Date.now() - analysis.started;
-    const message = analysis.status === "error" ? `照片分析失败：${analysis.error}` : analysis.status === "ready" ? "照片分析与结构校验已完成。" :
-      elapsed >= 25000 ? "照片分析比预期慢，仍在等待；最多约45秒。可先阅读报告。" : elapsed >= 10000 ? "大模型正在处理照片，请稍等；可继续答题。" : "照片正在后台分析，请稍等；可继续答题或阅读报告。";
+    const message = analysis.status === "error" ? `Photo analysis failed: ${analysis.error}` : analysis.status === "ready" ? "Photo analysis and schema check are done." :
+      elapsed >= 25000 ? "Photo analysis is slower than expected; still waiting, up to about 45 seconds. You can read the report." : elapsed >= 10000 ? "The model is working on the photos. You can keep answering." : "Photos are analysed in the background. You can keep answering or read the report.";
     if (box.querySelector("span").textContent !== message) box.querySelector("span").textContent = message;
     box.querySelector("button").hidden = analysis.status !== "error";
   });
@@ -486,7 +486,7 @@ function updateAnalysisStatus() {
 function startAnalysis(retry = false) {
   const kinds = Object.keys(photos); if (!kinds.length) return null;
   if (!state?.consent || consentUpdateInProgress) {
-    notify(consentUpdateInProgress ? "正在更新授权，请稍后再开始照片分析。" : "请先确认数据使用说明。");
+    notify(consentUpdateInProgress ? "Consent is updating. Start the photo analysis in a moment." : "Confirm the data notice first.");
     return null;
   }
   if (analysis && !(retry && analysis.status === "error")) return analysis;
@@ -497,13 +497,13 @@ function startAnalysis(retry = false) {
     try {
       const body = new FormData(); kinds.forEach((kind) => body.append(kind, photos[kind].file)); body.append("consent", "yes");
       const response = await fetch("/api/analyze-photos", { method: "POST", body, signal: task.controller.signal });
-      if (!response.headers.get("Content-Type")?.includes("application/json")) throw new Error(`服务返回非 JSON 数据（HTTP ${response.status}）。`);
+      if (!response.headers.get("Content-Type")?.includes("application/json")) throw new Error(`The server did not return JSON (HTTP ${response.status}).`);
       const result = await response.json();
-      if (!response.ok) throw new Error(typeof result?.error === "string" ? result.error : "照片分析失败，请重试。");
-      if (!validPhotoResult(result, kinds)) throw new Error("照片分析结果格式无效，请重试。");
+      if (!response.ok) throw new Error(typeof result?.error === "string" ? result.error : "Photo analysis failed. Try again.");
+      if (!validPhotoResult(result, kinds)) throw new Error("Photo analysis returned an invalid format. Try again.");
       task.status = "ready"; task.result = result;
     } catch (problem) {
-      task.status = "error"; task.error = task.timedOut ? "等待超过45秒，已停止等待。可重试或清除照片仅用问卷匹配。" : problem.name === "AbortError" ? "分析已取消。" : problem.message || "网络错误，请重试。";
+      task.status = "error"; task.error = task.timedOut ? "Waited over 45 seconds and stopped. Retry, or clear photos and use answers only." : problem.name === "AbortError" ? "Analysis cancelled." : problem.message || "Network error. Try again.";
     } finally { clearTimeout(timer); if (analysis === task) updateAnalysisStatus(); }
     return task;
   })();
@@ -511,17 +511,17 @@ function startAnalysis(retry = false) {
 }
 function renderProfile(answers, vision) {
   const style = answers.style !== "unknown" ? answers.style : answers.outfit;
-  const budget = answers.budget === "unknown" ? "不限" : { low: "5000元内", mid: "5000–10000元", high: "10000元以上" }[answers.budget];
+  const budget = answers.budget === "unknown" ? "No limit" : { low: "Under 5000", mid: "5000–10000", high: "Over 10000" }[answers.budget];
   if (mode === "find") document.querySelector("#find-summary").textContent =
-    `问卷条件：${categories[answers.category]} · 预算${budget}（示意价格） · ${styles[style]} · ${occasions[answers.occasion]}。`;
-  document.querySelector("#profile-title").textContent = style === "unknown" ? "自由探索中" : `${styles[style]}设计偏好`;
-  document.querySelector("#profile-description").textContent = `你选择了${categories[answers.category]}，偏好${styles[style]}风格、${metals[answers.metal]}。这些是你填写的偏好，不是对性格的推断。`;
-  document.querySelector("#profile-rhythm").textContent = `${answers.energy === "quiet" ? "你选择了独处充电。" : answers.energy === "social" ? "你选择了朋友相聚。" : "生活节奏可以保持开放。"} ${answers.pace === "planned" ? "新计划倾向提前安排。" : answers.pace === "spontaneous" ? "新计划倾向随心调整。" : "计划方式按当下需要选择。"} `;
-  document.querySelector("#profile-inspiration").textContent = `佩戴场合：${occasions[answers.occasion]}。轻巧设计适合自在切换，醒目设计可成为造型重点；最终仍由你选择。`;
-  const rows = [["问卷场合", occasions[answers.occasion]], ["预算档位", budget]];
-  for (const kind of ["hand", "face", "body"]) rows.push([{ hand: "手部", face: "面部", body: "全身" }[kind], vision?.observations[kind] || (photos[kind] ? !analysis ? "仅用问卷，未采用照片线索" : analysis.status === "error" ? "分析失败，请重试或仅用问卷" : "分析中，请稍等" : "未上传")]);
-  rows.push(["风格对照", !vision ? "尚无照片风格线索" : vision.style === "unknown" || style === "unknown" ? "线索不足，不做判断" : vision.style === style ? "问卷与照片可见风格一致" : "两者不同，风格匹配优先参考问卷"]);
-  rows.push(["搭配灵感", vision?.suggestion || "照片仅作参考，未完成分析时不会进入照片推荐"]);
+    `Brief: ${categories[answers.category]} · budget ${budget} (sample price) · ${styles[style]} · ${occasions[answers.occasion]}.`;
+  document.querySelector("#profile-title").textContent = style === "unknown" ? "Still exploring freely" : `${styles[style]} taste`;
+  document.querySelector("#profile-description").textContent = `You chose ${categories[answers.category]}. You prefer ${styles[style]} style and ${metals[answers.metal]}. These are your answers, not a claim about your personality.`;
+  document.querySelector("#profile-rhythm").textContent = `${answers.energy === "quiet" ? "You chose time alone." : answers.energy === "social" ? "You chose time with friends." : "Your pace can stay open."} ${answers.pace === "planned" ? "You tend to plan ahead." : answers.pace === "spontaneous" ? "You tend to go with the moment." : "You plan as the day needs."} `;
+  document.querySelector("#profile-inspiration").textContent = `Occasions: ${occasions[answers.occasion]}. Delicate designs move easily; bolder designs lead a look. The choice stays yours.`;
+  const rows = [["Occasion", occasions[answers.occasion]], ["Budget band", budget]];
+  for (const kind of ["hand", "face", "body"]) rows.push([{ hand: "Hand", face: "Face", body: "Full body" }[kind], vision?.observations[kind] || (photos[kind] ? !analysis ? "Answers only, photo clues not used" : analysis.status === "error" ? "Analysis failed. Retry or use answers only" : "Analysing, please wait" : "Not uploaded")]);
+  rows.push(["Style check", !vision ? "No photo style clue yet" : vision.style === "unknown" || style === "unknown" ? "Not enough clues to judge" : vision.style === style ? "Answers and visible style agree" : "They differ; answers lead the style match"]);
+  rows.push(["Styling idea", vision?.suggestion || "Photos are a reference only. No photo clues are used until analysis is done"]);
   document.querySelector("#profile-observations").replaceChildren(...rows.map(([label, value]) => {
     const row = document.createElement("div"); row.className = "detail-row"; const span = document.createElement("span"); span.textContent = label; const strong = document.createElement("strong"); strong.textContent = value; row.append(span, strong); return row;
   }));
@@ -557,8 +557,8 @@ document.querySelector("#withdraw-consent").addEventListener("click", async () =
   consentUpdateInProgress = true; updateConsentControls();
   try {
     const next = await api("/api/commerce/consent", { accepted: false });
-    applyState(next); notify("已撤回授权，本浏览器的偏好记录已清除。"); showPage();
-  } catch (problem) { notify(`撤回结果未确认：${problem.message} 请稍后重试或刷新核对。`); }
+    applyState(next); notify("Consent withdrawn. This browser's taste is cleared."); showPage();
+  } catch (problem) { notify(`Withdrawal not confirmed: ${problem.message} Try again or refresh to check.`); }
   finally { consentUpdateInProgress = false; updateConsentControls(); }
 });
 document.querySelectorAll("[data-mode-choice]").forEach((button) => button.addEventListener("click", () => {
@@ -572,7 +572,7 @@ document.querySelector("#find-form").addEventListener("submit", (event) => {
     renderSelection(ranked.slice(0, 3));
     findContext = { answers: Object.fromEntries(["category", "maxBudget", "style", "occasion"].map((key) => [key, answers[key]])),
       ids: selected.map((product) => product.id) };
-    document.querySelector("#find-summary").textContent = `确认条件：${categories[answers.category]} · 预算 ≤ ${money(answers.maxBudget)}（按示意价格） · ${styles[answers.style]} · ${occasions[answers.occasion]}。找到 ${ranked.length} 款，展示前 ${Math.min(3, ranked.length)} 款。`;
+    document.querySelector("#find-summary").textContent = `Brief: ${categories[answers.category]} · budget ≤ ${money(answers.maxBudget)} (sample price) · ${styles[answers.style]} · ${occasions[answers.occasion]}. Found ${ranked.length} designs; showing the first ${Math.min(3, ranked.length)}.`;
     location.hash = "terminal";
   } catch (problem) { error.textContent = problem.message; }
 });
@@ -580,7 +580,7 @@ document.querySelector("#product-prev").addEventListener("click", () => moveProd
 document.querySelector("#product-next").addEventListener("click", () => moveProduct(1));
 document.querySelectorAll("[data-interest]").forEach((button) => button.addEventListener("click", () => interest(button.dataset.interest, button.dataset.interest !== "saved")));
 document.querySelector("#reserve-product").addEventListener("click", async () => {
-  if (!reservationDemoEnabled) { notify("该功能暂未开放。"); return; }
+  if (!reservationDemoEnabled) { notify("This feature is not open yet."); return; }
   const product = activeProduct(); if (busy || !product) return;
   busy = true; updateProductControls();
   const wasReserved = product.reserved;
@@ -590,25 +590,25 @@ document.querySelector("#reserve-product").addEventListener("click", async () =>
     const next = await api("/api/commerce/reserve", { product_id: product.id, active: !wasReserved, exposure_id: task?.id });
     if (generation !== aiGeneration || !state?.consent || consentUpdateInProgress) return;
     applyState(next);
-    document.querySelector("#reservation-feedback").textContent = `${product.name}：${wasReserved ? "已取消" : "已预订"}。免费可取消，未付款、未确认销售、未发货。`;
+    document.querySelector("#reservation-feedback").textContent = `${product.name}: ${wasReserved ? "cancelled" : "reserved"}. Free to cancel. No payment, no confirmed sale, no shipping.`;
   } catch (problem) { notify(problem.message); }
   finally { busy = false; updateProductControls(); }
 });
 document.querySelector("#invite-friends").addEventListener("click", async () => {
-  if (!reservationDemoEnabled) { notify("该功能暂未开放。"); return; }
+  if (!reservationDemoEnabled) { notify("This feature is not open yet."); return; }
   const product = activeProduct(); if (!product) return;
   const url = invitationUrl(product);
-  const text = `一起看看「${product.name}」吧！\n当前 ${product.quantity} / ${product.case_size} 份，暂定 ${money(product.current_price)}。共同预订同款，达到人数解锁样例价格。\n免费演示预订，不付款、不发货。\n${url}`;
+  const text = `Come and see “${product.name}”!\n${product.quantity} / ${product.case_size} now, ${money(product.current_price)} for now. Reserve the same design together; the sample price unlocks at the case size.\nFree demo reservation. No payment, no shipping.\n${url}`;
   const box = document.querySelector("#invite-text"); box.value = text; box.hidden = false;
   try {
     if (navigator.share) {
-      await navigator.share({ title: "GEMDROP · 邀请你一起预订", text: text.slice(0, text.lastIndexOf("\n")), url });
-      notify("已打开系统分享，请选择要邀请的朋友。");
+      await navigator.share({ title: "GEMDROP · Reserve with me", text: text.slice(0, text.lastIndexOf("\n")), url });
+      notify("Share is open. Choose a friend to invite.");
     } else if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text); notify("邀请文案与同款链接已复制。本机链接仅能在同一台电脑打开。");
-    } else { box.focus(); box.select(); notify("请复制下方邀请文案与链接。本机链接仅能在同一台电脑打开。"); }
+      await navigator.clipboard.writeText(text); notify("Invite text and link copied. The local link opens only on this computer.");
+    } else { box.focus(); box.select(); notify("Copy the invite text and link below. The local link opens only on this computer."); }
   } catch (problem) {
-    notify(problem.name === "AbortError" ? "已取消分享，仍可复制下方邀请文案。" : `分享不可用：${problem.message}。请复制下方邀请文案。`);
+    notify(problem.name === "AbortError" ? "Share cancelled. You can still copy the invite below." : `Share is not available: ${problem.message}. Copy the invite text below.`);
     box.focus(); box.select();
   }
 });
@@ -654,11 +654,11 @@ function aiSnapshot(kind) {
   return { key: JSON.stringify([findContext, state.taste]), payload: findContext };
 }
 function aiDescription(kind, analysis) {
-  if (kind === "stock") return "大模型视觉标签 · 不覆盖样例条款或主题\n" + analysis.items.map((item) =>
+  if (kind === "stock") return "Model visual tags · sample terms and themes unchanged\n" + analysis.items.map((item) =>
     `${state.products.find((product) => product.id === item.id)?.name || item.id}\n${styles[item.style]} / ${metals[item.metal]} / ${textures[item.texture]} / ${occasions[item.occasion]}\n${item.summary}`).join("\n\n");
-  if (kind === "profile") return `大模型偏好画像 · 选择摘要，不是人格测评\n${analysis.title}\n${analysis.summary}\n` +
-    analysis.evidence.map((item) => `${featureLabel(item.tag)}：${item.reason}`).join("\n");
-  return "大模型匹配参考 · 类型与预算仍由规则严格过滤\n" + analysis.matches.map((item) =>
+  if (kind === "profile") return `Model taste card · a summary of choices, not a personality test\n${analysis.title}\n${analysis.summary}\n` +
+    analysis.evidence.map((item) => `${featureLabel(item.tag)}: ${item.reason}`).join("\n");
+  return "Model match note · type and budget are still filtered by rules\n" + analysis.matches.map((item) =>
     `${state.products.find((product) => product.id === item.id)?.name || item.id}：${item.reason}`).join("\n\n");
 }
 function validAIResult(result, kind, snapshot) {
@@ -690,38 +690,38 @@ function updateAIViews() {
     const snapshot = aiSnapshot(kind);
     const cached = aiCache.get(`${kind}:${snapshot.key}`);
     document.querySelector(`#ai-${kind}-result`).textContent = cached ? aiDescription(kind, cached.analysis) : "";
-    if (kind === "match" && !cached && selected.some((product) => product.reasons.some((reason) => reason.startsWith("大模型参考：")))) {
+    if (kind === "match" && !cached && selected.some((product) => product.reasons.some((reason) => reason.startsWith("Model note: ")))) {
       updateSelectionReasons(selected.map((product) => ({
-        ...product, reasons: product.reasons.filter((reason) => !reason.startsWith("大模型参考："))
+        ...product, reasons: product.reasons.filter((reason) => !reason.startsWith("Model note: "))
       })));
     }
     if (!cached && aiPending.get(kind) !== snapshot.key && [...aiCache.keys()].some((key) => key.startsWith(`${kind}:`))) {
-      document.querySelector(`#ai-${kind}-status`).textContent = "选择已更新，旧结果不再用于本次分析；可按需重新请求。";
+      document.querySelector(`#ai-${kind}-status`).textContent = "Your choice changed. The old result is not used for this analysis; request again if you want.";
     }
   }
 }
 document.querySelectorAll("[data-ai]").forEach((button) => button.addEventListener("click", async () => {
   const kind = button.dataset.ai, status = document.querySelector(`#ai-${kind}-status`);
-  if (!document.querySelector(`[data-ai-consent="${kind}"]`).checked) { status.textContent = "请先确认本次数据上传说明。"; return; }
+  if (!document.querySelector(`[data-ai-consent="${kind}"]`).checked) { status.textContent = "Confirm the data upload notice first."; return; }
   const snapshot = aiSnapshot(kind), cacheKey = `${kind}:${snapshot.key}`;
   const generation = aiGeneration;
-  if (kind === "stock" && !snapshot.payload.ids.length) { status.textContent = "请先选择至少一款样例商品。"; return; }
-  if (kind === "profile" && !state.taste.signal_count) { status.textContent = "请先在 Discover 喜欢、跳过或收藏设计。"; return; }
-  if (kind === "match" && (!snapshot.payload || !snapshot.payload.ids.length)) { status.textContent = "请先在 Find 输入明确条件并找到候选。"; return; }
+  if (kind === "stock" && !snapshot.payload.ids.length) { status.textContent = "Choose at least one sample product first."; return; }
+  if (kind === "profile" && !state.taste.signal_count) { status.textContent = "Like, skip or save designs in Discover first."; return; }
+  if (kind === "match" && (!snapshot.payload || !snapshot.payload.ids.length)) { status.textContent = "Enter a clear brief in Find and get candidates first."; return; }
   button.disabled = true; aiPending.set(kind, snapshot.key);
-  status.textContent = "正在分析，最多等待45秒；你可以继续浏览和查看推荐。";
+  status.textContent = "Analysing. Wait up to 45 seconds. You can keep browsing.";
   try {
     const result = aiCache.get(cacheKey) || await api(`/api/ai/${kind}`, { ...snapshot.payload, consent: true }, 45000);
     if (generation !== aiGeneration || kind !== "stock" && !state?.consent) return;
-    if (aiSnapshot(kind).key !== snapshot.key) { status.textContent = "选择已变化，本次结果不再采用；请按新条件重新分析。"; return; }
-    if (!validAIResult(result, kind, snapshot)) throw new Error("大模型结果结构无效，请重试。");
+    if (aiSnapshot(kind).key !== snapshot.key) { status.textContent = "Your choice changed. This result is not used; analyse again with the new filters."; return; }
+    if (!validAIResult(result, kind, snapshot)) throw new Error("The model result has an invalid structure. Try again.");
     const description = aiDescription(kind, result.analysis);
     if (kind === "match") {
       const matches = result.analysis.matches;
       if (currentPage === "terminal") {
         const items = matches.map((item) => {
           const product = selected.find((candidate) => candidate.id === item.id);
-          return { ...product, reasons: [...product.reasons.filter((reason) => !reason.startsWith("大模型参考：")), `大模型参考：${item.reason}`] };
+          return { ...product, reasons: [...product.reasons.filter((reason) => !reason.startsWith("Model note: ")), `Model note: ${item.reason}`] };
         });
         if (items.every((item, position) => item.id === selected[position].id)) {
           updateSelectionReasons(items);
@@ -730,10 +730,10 @@ document.querySelectorAll("[data-ai]").forEach((button) => button.addEventListen
     }
     aiCache.set(cacheKey, result);
     document.querySelector(`#ai-${kind}-result`).textContent = description;
-    status.textContent = "大模型结果已通过结构校验，仅供参考。同一组数据再次查看不会重复请求。";
+    status.textContent = "The model result passed the schema check. For reference only. The same data is not requested again.";
   } catch (problem) {
     if (generation === aiGeneration && aiSnapshot(kind).key === snapshot.key)
-      status.textContent = `分析未完成：${problem.message} 仍可继续浏览和使用基础推荐，请稍后重试。`;
+      status.textContent = `Analysis not finished: ${problem.message} You can keep browsing with the basic matches; try again later.`;
     else console.warn("Discarded outdated AI error:", problem.message);
   }
   finally { button.disabled = false; aiPending.delete(kind); }
@@ -759,7 +759,7 @@ document.querySelector("#reset-demo").addEventListener("click", async (event) =>
 document.querySelector("#photos-next").addEventListener("click", () => startAnalysis());
 document.querySelectorAll("[data-photo]").forEach((input) => input.addEventListener("change", () => {
   const file = input.files[0]; if (!file) return;
-  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024) { document.querySelector("#photo-error").textContent = "请选择不超过8MB的 JPG、PNG 或 WebP；之前的照片仍保留。"; input.value = ""; return; }
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024) { document.querySelector("#photo-error").textContent = "Choose a JPG, PNG or WebP file up to 8MB. Your earlier photo is kept."; input.value = ""; return; }
   cancelAnalysis(); revision += 1; profile = null; reportReady = false;
   const kind = input.dataset.photo; if (photos[kind]) URL.revokeObjectURL(photos[kind].url);
   photos[kind] = { file, url: URL.createObjectURL(file) };
@@ -777,7 +777,7 @@ document.querySelector("#questionnaire-only").addEventListener("click", () => {
   if (!profile) return;
   cancelAnalysis(); renderProfile(profile.answers, null);
   renderSelection(rank(profile.answers).slice(0, 3)); reportReady = true;
-  notify("已停止等待，本次匹配仅使用问卷与演示偏好，不采用照片线索。");
+  notify("Stopped waiting. This match uses only your answers and demo taste, not photo clues.");
 });
 document.querySelector("#journey").addEventListener("change", () => { revision += 1; reportReady = false; profile = null; });
 document.querySelector("#journey").addEventListener("submit", (event) => {
@@ -791,7 +791,7 @@ document.querySelector("#results-next").addEventListener("click", async (event) 
   if (reportReady) return;
   event.preventDefault(); if (!analysis || analysis.status === "error" || !profile) { updateAnalysisStatus(); return; }
   const link = event.currentTarget; if (link.getAttribute("aria-disabled") === "true") return;
-  const task = analysis, snapshot = profile; link.setAttribute("aria-disabled", "true"); link.textContent = "请稍等，照片分析中…";
+  const task = analysis, snapshot = profile; link.setAttribute("aria-disabled", "true"); link.textContent = "Please wait, photos are being analysed…";
   await task.promise;
   if (analysis !== task || profile !== snapshot || currentPage !== "results") return;
   if (reportReady) location.hash = mode === "find" ? "terminal" : "recommendations";
@@ -808,7 +808,7 @@ setInterval(async () => {
   }
   catch (problem) {
     if (actionVersion === mutationVersion && !pendingWrites && !consentUpdateInProgress)
-      notify(`商品信息更新失败：${problem.message}；当前显示可能已过时。`);
+      notify(`Could not refresh the catalogue: ${problem.message}; what you see may be out of date.`);
     else console.warn("Discarded outdated catalogue error:", problem.message);
   }
   finally { pollBusy = false; }
@@ -818,6 +818,6 @@ async function initialize() {
   try {
     applyState(await api("/api/commerce/state")); renderInventory(); renderDrops(document.querySelector("#discover-drops"), state.products, true);
     updateConsentControls(); notify(""); showPage();
-  } catch (problem) { notify(`无法加载商品目录：${problem.message} 请稍后刷新页面。`); }
+  } catch (problem) { notify(`Could not load the catalogue: ${problem.message} Refresh the page later.`); }
 }
 initialize();

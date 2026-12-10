@@ -8,9 +8,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 THEMES = [
-    {"id": "minimal", "name": "Quiet Spark", "subtitle": "松弛微光", "copy": "轻巧线条与清透光点，让日常自在闪耀。", "audience": "偏爱简约与轻盈设计"},
-    {"id": "romantic", "name": "Soft Ceremony", "subtitle": "温柔仪式", "copy": "柔和轮廓与细密点缀，留住值得纪念的心意。", "audience": "偏爱细腻与柔和设计"},
-    {"id": "bold", "name": "After Hours", "subtitle": "出场时刻", "copy": "现代轮廓与醒目细节，为造型增加辨识度。", "audience": "偏爱个性与现代设计"}
+    {"id": "minimal", "name": "Quiet Spark", "subtitle": "Quiet Light", "copy": "Light lines and clear points of shine for an easy, everyday glow.", "audience": "for simple, light designs"},
+    {"id": "romantic", "name": "Soft Ceremony", "subtitle": "Soft Ritual", "copy": "Soft shapes and fine detail hold a moment worth keeping.", "audience": "for gentle, soft designs"},
+    {"id": "bold", "name": "After Hours", "subtitle": "After Dark", "copy": "Modern shapes and bold detail give a look its own mark.", "audience": "for bold, modern designs"}
 ]
 
 
@@ -67,6 +67,9 @@ def initialize(path):
                 ))
             db.execute("INSERT INTO meta VALUES ('revision','1')")
             db.execute("INSERT INTO meta VALUES ('themes',?)", (json.dumps(THEMES, ensure_ascii=False),))
+        # Keep the sample product text in step with catalog.json. Interest and reservation counts stay.
+        for product in json.loads((ROOT / "catalog.json").read_text(encoding="utf-8")):
+            db.execute("UPDATE products SET data=? WHERE id=?", (json.dumps(product, ensure_ascii=False), product["id"]))
 
 
 def client_id(db, cookie):
@@ -81,7 +84,7 @@ def client_id(db, cookie):
 def require_consent(db, client):
     row = db.execute("SELECT consent FROM clients WHERE id=?", (client,)).fetchone()
     if not row or not row["consent"]:
-        raise CommerceError("请先确认数据使用说明。", 403)
+        raise CommerceError("Confirm the data notice first.", 403)
 
 
 def taste(db, client):
@@ -136,21 +139,21 @@ def record_event(db, client, payload):
     require_consent(db, client)
     product, exposure, kind = (payload.get(key) for key in ("product_id", "exposure_id", "type"))
     if kind not in ("shown", "right", "passed", "saved") or not isinstance(exposure, str) or not re.fullmatch(r"[a-f0-9]{32}", exposure):
-        raise CommerceError("曝光或兴趣事件格式无效。")
+        raise CommerceError("The view or interest event has an invalid format.")
     if not isinstance(product, str) or not db.execute("SELECT 1 FROM products WHERE id=?", (product,)).fetchone():
-        raise CommerceError("商品不存在，请刷新。", 409)
+        raise CommerceError("This product does not exist. Refresh the page.", 409)
     prior = db.execute("SELECT product FROM events WHERE client=? AND exposure=? AND type='shown'", (client, exposure)).fetchone()
     if prior and prior["product"] != product:
-        raise CommerceError("曝光与商品不匹配。")
+        raise CommerceError("The view does not match the product.")
     if kind != "shown" and not prior:
-        raise CommerceError("请先查看商品，再记录兴趣。")
+        raise CommerceError("View the product before you record interest.")
     if kind in ("right", "passed"):
         decision = db.execute(
             "SELECT type FROM events WHERE client=? AND exposure=? AND type IN ('right','passed')", (client, exposure)
         ).fetchone()
         if decision:
             if decision["type"] != kind:
-                raise CommerceError("本次曝光已记录另一种选择，请查看其他设计。", 409)
+                raise CommerceError("This view already recorded another choice. Open another design.", 409)
             return
     db.execute("INSERT OR IGNORE INTO events(client,product,type,exposure) VALUES (?,?,?,?)",
                (client, product, kind, exposure))
@@ -160,16 +163,16 @@ def reserve(db, client, payload):
     require_consent(db, client)
     product, active, exposure = (payload.get(key) for key in ("product_id", "active", "exposure_id"))
     if not isinstance(product, str) or type(active) is not bool:
-        raise CommerceError("预订参数无效。")
+        raise CommerceError("The reservation values are not valid.")
     if not db.execute("SELECT 1 FROM products WHERE id=?", (product,)).fetchone():
-        raise CommerceError("商品不存在，请刷新。", 409)
+        raise CommerceError("This product does not exist. Refresh the page.", 409)
     existing = db.execute("SELECT 1 FROM reservations WHERE client=? AND product=?", (client, product)).fetchone()
     if active and not existing:
         if not isinstance(exposure, str) or not db.execute(
             "SELECT 1 FROM events WHERE client=? AND product=? AND exposure=? AND type='shown'",
             (client, product, exposure),
         ).fetchone():
-            raise CommerceError("请先查看商品，再预订。")
+            raise CommerceError("View the product before you reserve.")
         db.execute("INSERT INTO reservations VALUES (?,?)", (client, product))
         db.execute("INSERT OR IGNORE INTO events(client,product,type,exposure) VALUES (?,?,?,?)",
                    (client, product, "reserved", exposure))
