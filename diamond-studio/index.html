@@ -8,52 +8,53 @@
   <link rel="stylesheet" href="/style.css">
   <script defer src="/app.js"></script>
 </head>
-<body>
+<body data-reservations="hidden">
   <header class="header">
     <a class="brand" href="#home" aria-label="GEMDROP 首页">gemdrop<span>✳</span></a>
-    <a class="header-center" href="#gemid">我的偏好与预订 ↗</a>
+    <a class="header-center" href="#gemid">我的设计偏好 ↗</a>
     <a id="switch-mode" class="switch-mode" href="#choice" hidden>切换体验 ↗</a>
     <a class="header-right" href="#inventory">供应商工作台 ↗</a>
   </header>
-  <div id="system-notice" class="system-notice" role="status" aria-live="polite">正在连接共享库存…</div>
+  <div id="system-notice" class="system-notice" role="status" aria-live="polite">正在加载商品目录…</div>
   <main>
     <section class="page" data-page="home">
       <div class="hero">
         <div class="hero-copy">
           <div class="eyebrow">EXPOSURE, NOT PREDICTION.</div>
           <h1>不是没人喜欢，<br><em>只是还没被看见。</em></h1>
-          <p>发现喜欢的设计，邀请朋友一起来。<br>同款预订达到人数，解锁整箱价格。</p>
-          <p id="invite-notice" class="invite-notice" hidden></p>
+          <p>随心发现喜欢的设计，或带着需求找到合适首饰。<br>让每一次选择，都更贴近你的风格。</p>
+          <p id="invite-notice" class="invite-notice" data-reservation-ui hidden></p>
           <form id="start-form">
-            <label class="start-consent"><input type="checkbox" id="privacy-consent" required><span>我已阅读演示说明：商品、价格和箱规为示意；预订仅供 demo，不付款、不发货。浏览无需照片，可选的个人照片分析会上传至大模型，仅提交有权使用的照片。匿名曝光、喜欢、收藏与预订用于更新偏好，供应商只看聚合统计。<a href="https://cdn.deepseek.com/policies/zh-CN/deepseek-open-platform-privacy-policy.html" target="_blank" rel="noopener noreferrer">隐私政策 ↗</a></span></label>
-            <button class="button button-dark" type="submit" id="start-button" disabled>选择我的体验 <span>↗</span></button>
+            <label class="start-consent"><input type="checkbox" id="privacy-consent" required disabled><span>我同意将浏览偏好用于个性化推荐。<button id="privacy-info" class="privacy-link" type="button" aria-controls="privacy-notice" aria-expanded="false">隐私说明</button></span></label>
+            <div id="privacy-notice" class="privacy-notice" hidden><strong>隐私与数据说明</strong><p>我们重视并保护你的隐私。浏览、喜欢与收藏用于个性化推荐；仅在你明确授权分析时，相关偏好或照片会上传至大模型。</p><p>我们不主动保存个人照片，供应商只查看匿名聚合结果。你可以随时撤回授权，清除本浏览器的偏好记录。撤回不会自动删除大模型服务已接收的数据。</p></div>
+            <div class="start-actions"><button class="button button-dark" type="submit" id="start-button" disabled>选择我的体验 <span>↗</span></button><button id="withdraw-consent" class="text-button" type="button" hidden>撤回授权并清除偏好</button></div>
           </form>
           <div class="hero-index">YOU'RE THE BUYER <span></span> LOCAL WORKING PROTOTYPE</div>
         </div>
         <div class="hero-visual"><div class="hero-img"></div><div class="hero-sticker"><span>WAITING TO BE</span><b>seen</b><span>BY YOU ✳</span></div><div class="hero-caption"><span>GOOD DESIGN.<br>WAITING FOR ITS PEOPLE.</span><span>✦</span></div></div>
       </div>
-      <div class="ticker" aria-hidden="true"><span>DISCOVER</span><i>✳</i><span>FIND</span><i>✳</i><span>UNLOCK WHOLESALE</span><i>✳</i><span>INTEREST IS NOT A SALE</span></div>
+      <div class="ticker" aria-hidden="true"><span>DISCOVER</span><i>✳</i><span>FIND</span><i>✳</i><span>YOUR STYLE</span><i>✳</i><span>YOUR CHOICE</span></div>
     </section>
     <section class="page choice-page" data-page="choice" hidden>
       <div class="choice-inner"><div class="eyebrow">CHOOSE YOUR INTENT</div><h1>想逛逛，<em>还是想找到？</em></h1><p>两种体验，同一个库存。无需先完成问卷。</p>
         <div class="journey-choices">
           <button class="journey-choice choice-discover" type="button" data-mode-choice="discover"><span class="choice-top">01 / DISCOVER <span>✳</span></span><span class="choice-art">✿</span><strong>随心发现</strong><small>滑动设计，记录喜欢；每一次选择都让 GEM ID 更贴近你。</small><span class="choice-enter">开始探索 ↗</span></button>
           <button class="journey-choice choice-find" type="button" data-mode-choice="find"><span class="choice-top">02 / FIND <span>◈</span></span><span class="choice-art">◇</span><strong>带着目的找</strong><small>告诉我们场合、预算与风格，获得三款可解释的匹配。</small><span class="choice-enter">找到合适设计 ↗</span></button>
-        </div><div class="choice-foot"><a class="back-link" href="#home">← 返回首页</a><span>喜欢是兴趣，预订才计入整箱人数。</span></div>
+        </div><div class="choice-foot"><a class="back-link" href="#home">← 返回首页</a><span>浏览主题，或按预算与风格直接匹配。</span></div>
       </div>
     </section>
     <section class="page section-wrap" data-page="discover" hidden>
       <div class="section-heading"><div><div class="eyebrow">DISCOVER / UNSEEN EDITS</div><h1>未被看见，<em>不等于不值得。</em></h1><p>右滑喜欢、左滑跳过，也可以使用按钮。你的偏好可以不止一种。</p></div><a class="text-button" href="#gemid">我的 GEM ID ↗</a></div>
-      <div class="drop-banner"><div><span class="eyebrow">UNLOCK WHOLESALE</span><strong>越多人预订，越接近整箱价格。</strong><small>价格档位来自库存条款；不同 SKU 不混凑箱规。不设置虚假倒计时。</small></div><span class="drop-symbol">✳</span></div>
+      <div class="drop-banner"><div><span class="eyebrow">FIND YOUR SPARK</span><strong>从喜欢的风格，发现适合你的设计。</strong><small>喜欢、收藏和跳过会更新你的设计偏好，让下一次匹配更贴近你。</small></div><span class="drop-symbol">✳</span></div>
       <div class="drop-grid" id="discover-drops"></div>
       <div class="stage-actions"><a class="back-link" href="#choice">← 切换体验</a><a class="text-button" href="#photos">可选：照片与问卷精细匹配 ↗</a></div>
     </section>
     <section class="page stage-page" data-page="find" hidden>
-      <div class="stage-inner"><div class="section-heading"><div><div class="eyebrow">FIND / A CLEAR BRIEF</div><h1>带着目的，<em>找到对的设计。</em></h1><p>按未解锁价格严格过滤预算，避免人数回落后超预算；偏好统计参与排序。</p></div><a class="text-button" href="#gemid">我的 GEM ID ↗</a></div>
+      <div class="stage-inner"><div class="section-heading"><div><div class="eyebrow">FIND / A CLEAR BRIEF</div><h1>带着目的，<em>找到对的设计。</em></h1><p>按商品示意价格严格过滤预算；风格、场合和偏好统计参与排序。</p></div><a class="text-button" href="#gemid">我的 GEM ID ↗</a></div>
         <form id="find-form" class="find-form"><label class="find-query">一句话说说需求（可选）<input id="find-query" maxlength="160" placeholder="送姐姐的生日礼物，预算5000元，简约耳饰"><small>支持中文或英文风格 / 类型关键词；当前库存采用人民币，不换算 HK$ 或美元。明确文本条件优先于选项。</small></label>
           <div class="find-fields"><label>预算上限（人民币）<input name="maxBudget" type="number" min="1" max="1000000" step="1" value="5000" required></label><label>首饰类型<select name="category"><option value="unknown">不限</option><option value="ring">戒指</option><option value="necklace">项链</option><option value="earrings">耳饰</option></select></label><label>场合<select name="occasion"><option value="unknown">不限</option><option value="special">生日 / 纪念时刻</option><option value="daily">日常通勤</option><option value="social">聚会出游</option></select></label><label>风格<select name="style"><option value="unknown">不限</option><option value="minimal">简约</option><option value="romantic">浪漫</option><option value="bold">个性</option></select></label></div>
           <p id="find-error" class="form-error" role="alert"></p><div class="stage-actions"><a class="back-link" href="#choice">← 切换体验</a><button class="button button-dark" type="submit">匹配库存设计 <span>↗</span></button></div>
-        </form><p class="catalog-note">类型与预算是规则过滤；排序与解释来自明确的标签匹配，不声称 AI 理解任意自然语言。</p><a class="text-button optional-match" href="#photos">可选：照片与问卷精细匹配 ↗</a>
+        </form><p class="catalog-note">根据类型、预算、风格与场合，为你挑选更合适的设计。</p><a class="text-button optional-match" href="#photos">可选：照片与问卷精细匹配 ↗</a>
       </div>
     </section>
     <section class="page section-wrap" data-page="recommendations" hidden>
@@ -61,29 +62,29 @@
       <div id="recommendation-product-slot"></div><div class="stage-actions"><a class="back-link" id="recommendations-back" href="#discover">← 返回 Drops</a><a class="text-button" href="#find">带着需求找 ↗</a></div>
     </section>
     <section class="page stage-page" data-page="terminal" hidden>
-      <div class="stage-inner"><div class="section-heading"><div><div class="eyebrow">FIND / WHOLESALE DESK</div><h1>匹配与<em>整箱价格。</em></h1><p>只展示当前库存的真实计数，不混入未经核验的市场行情。</p></div><a class="text-button" href="#gemid">我的 GEM ID ↗</a></div><div id="find-summary" class="match-summary"></div>
-        <div class="terminal-layout"><div class="terminal-panel"><div class="eyebrow">HOW THE PRICE UNLOCKS</div><h2>从想要一件，<br>到凑够一箱。</h2><ol class="wholesale-steps"><li>喜欢 / 收藏只是兴趣信号。</li><li>免费预订，每个匿名浏览器每款一份。</li><li>同一 SKU 达到样例箱规，解锁对应价格档位。</li><li>取消会让人数和当前价格重新计算。</li></ol><p class="terminal-disclaimer">商品与价格档位均为样例；按当前人数显示暂定价格。未锁价、未付款、不自动下单或发货。</p></div><div class="terminal-recommendation"><h2>匹配设计</h2><div id="terminal-product-slot"></div></div></div>
-        <details class="ai-panel"><summary>AI / 更细致的匹配理由（可选）</summary><p>先按类型与预算筛选，再由大模型排序并解释；不会加入超预算商品。当前展示为本地规则匹配。</p><label><input type="checkbox" data-ai-consent="match">同意将明确的匹配条件、样例候选与匿名偏好标签上传至大模型，不上传原始需求文本或身份信息。</label><button class="button button-dark" type="button" data-ai="match">大模型匹配分析 ↗</button><p id="ai-match-status" role="status"></p><pre id="ai-match-result"></pre></details>
+      <div class="stage-inner"><div class="section-heading"><div><div class="eyebrow">FIND / MATCHING DESK</div><h1>为你找到，<em>合适的设计。</em></h1><p>展示符合条件的候选、商品示意价格与明确的匹配依据。</p></div><a class="text-button" href="#gemid">我的 GEM ID ↗</a></div><div id="find-summary" class="match-summary"></div>
+        <div class="terminal-layout"><div class="terminal-panel"><div class="eyebrow">HOW MATCHING WORKS</div><h2>条件清晰，<br>选择更轻松。</h2><ol class="wholesale-steps"><li>按首饰类型与预算筛选。</li><li>结合风格、场合与设计偏好排序。</li><li>最多展示三款，并说明推荐理由。</li><li>可选大模型提供更细致的匹配分析。</li></ol><p class="terminal-disclaimer">商品和价格为演示样例，仅作设计与搭配参考，不付款、不发货。</p></div><div class="terminal-recommendation"><h2>匹配设计</h2><div id="terminal-product-slot"></div></div></div>
+        <details class="ai-panel"><summary>AI / 更细致的匹配理由（可选）</summary><p>想了解为什么适合你？让大模型进一步分析候选设计的搭配方向。</p><label><input type="checkbox" data-ai-consent="match">我同意将匹配条件、候选设计与匿名偏好上传至大模型，用于搭配分析。</label><button class="button button-dark" type="button" data-ai="match">分析搭配理由 ↗</button><p id="ai-match-status" role="status"></p><pre id="ai-match-result"></pre></details>
         <div class="stage-actions"><a id="terminal-back" class="back-link" href="#find">← 修改需求</a><a class="text-button" href="#inventory">查看聚合需求 ↗</a></div>
       </div>
     </section>
     <div id="product-display" hidden>
-      <div class="reservation-strip"><span id="reservation-progress"></span><button id="reserve-product" class="button button-dark" type="button">免费预订</button></div><div id="price-tiers" class="price-tiers"></div><p id="supplier-deadline" class="catalog-note"></p><p id="reservation-feedback" class="catalog-note" role="status"></p>
-      <div class="invite-controls"><button id="invite-friends" class="text-button" type="button">邀请朋友一起预订 ↗</button><span>共同预订同款，不砍价、不返佣。</span><textarea id="invite-text" rows="4" readonly aria-label="邀请文案与链接" hidden></textarea><small>本机链接仅能在同一台电脑的其他浏览器打开；部署公开网址后才能发给朋友的手机。</small></div>
+      <div class="reservation-strip" data-reservation-ui><span id="reservation-progress"></span><button id="reserve-product" class="button button-dark" type="button">免费预订</button></div><div id="price-tiers" class="price-tiers" data-reservation-ui></div><p id="supplier-deadline" class="catalog-note" data-reservation-ui></p><p id="reservation-feedback" class="catalog-note" data-reservation-ui role="status"></p>
+      <div class="invite-controls" data-reservation-ui><button id="invite-friends" class="text-button" type="button">邀请朋友一起预订 ↗</button><span>共同预订同款，不砍价、不返佣。</span><textarea id="invite-text" rows="4" readonly aria-label="邀请文案与链接" hidden></textarea><small>本机链接仅能在同一台电脑的其他浏览器打开；部署公开网址后才能发给朋友的手机。</small></div>
       <div id="products" class="product-grid"></div><p id="product-empty" class="product-empty" hidden></p><div class="interest-controls"><button type="button" data-interest="passed">← 跳过</button><button type="button" data-interest="right">喜欢 →</button><button type="button" data-interest="saved">收藏 ☆</button></div><div class="product-controls"><button id="product-prev" type="button">← 上一款</button><span id="product-status" aria-live="polite"></span><button id="product-next" type="button">下一款 →</button></div><p id="catalog-source" class="catalog-note"></p>
     </div>
     <section class="page section-wrap" data-page="gemid" hidden>
-      <div class="section-heading"><div><div class="eyebrow">CLIENT DASHBOARD / GEM ID</div><h1>你的偏好，<em>与你的心动。</em></h1><p>浏览、喜欢和收藏形成多元偏好，帮助下一次匹配。基础画像为标签权重统计，不是心理测评或模型训练。</p></div></div>
+      <div class="section-heading"><div><div class="eyebrow">CLIENT DASHBOARD / GEM ID</div><h1>你的偏好，<em>与你的心动。</em></h1><p>喜欢、收藏和跳过，会不断完善你的设计偏好。风格不止一种，选择也不必设限。</p></div></div>
       <article class="profile-main"><h2>这一次的设计偏好</h2><p id="gemid-summary"></p><div id="gemid-tags" class="gemid-tags"></div></article><div class="stage-actions"><a id="gemid-back" class="back-link" href="#discover">← 返回体验</a><a class="text-button" href="#home">数据使用 / 撤回同意 ↗</a></div>
-      <details class="ai-panel"><summary>AI / 把选择整理成偏好画像（可选）</summary><p>每次喜欢、收藏或跳过都会更新基础画像。大模型仅整理已记录的选择，不训练专属模型或推断人格。</p><label><input type="checkbox" data-ai-consent="profile">同意将匿名偏好标签与权重上传至大模型，不上传照片、浏览器标识或原始行为记录。</label><button class="button button-dark" type="button" data-ai="profile">大模型偏好画像 ↗</button><p id="ai-profile-status" role="status"></p><pre id="ai-profile-result"></pre></details>
-      <section class="client-reservations"><h2>我的演示预订</h2><p class="catalog-note">只有本浏览器的免费预订；不是订单，没有收款。点击设计可以继续邀请朋友或取消预订。</p><div id="my-reservations"></div></section>
+      <details class="ai-panel"><summary>AI / 发现你的风格偏好（可选）</summary><p>根据你喜欢、收藏和跳过的设计，总结风格偏好与搭配方向。</p><label><input type="checkbox" data-ai-consent="profile">我同意将匿名设计偏好上传至大模型，用于生成风格分析。</label><button class="button button-dark" type="button" data-ai="profile">分析我的风格 ↗</button><p id="ai-profile-status" role="status"></p><pre id="ai-profile-result"></pre></details>
+      <section class="client-reservations" data-reservation-ui><h2>我的演示预订</h2><p class="catalog-note">只有本浏览器的免费预订；不是订单，没有收款。点击设计可以继续邀请朋友或取消预订。</p><div id="my-reservations"></div></section>
     </section>
     <section class="page section-wrap" data-page="inventory" hidden>
-      <div class="section-heading"><div><div class="eyebrow">SUPPLIER DASHBOARD / EXPOSURE LAB</div><h1>先让它被看见，<em>再看谁想要。</em></h1><p>商品标签 → 主题展示 → 用户邀请共同预订 → 聚合反馈。固定样例，不预测销量。</p></div><span id="inventory-source" class="demo-pill"></span></div>
-      <div class="inventory-layout"><div class="inventory-panel"><div class="inventory-toolbar"><h2 id="inventory-count"></h2><button id="inventory-select-all" class="text-button" type="button">全选 / 取消全选</button></div><div id="inventory-products" class="inventory-grid"></div><p id="inventory-error" class="form-error" role="alert"></p><button id="generate-drops" class="button button-dark" type="button">查看主题分组 ↗</button></div><aside class="inventory-explainer"><div class="eyebrow">A SIMPLE, WORKING DEMO</div><h2>每个数字，<br>都有来源。</h2><p>商品和整箱价格档位是固定样例；曝光、喜欢、收藏、预订来自实际演示操作，不预置人数。</p><p>主题分组、偏好权重、预算与箱规均为规则。可选的个人照片分析不参与核心展示，不依赖外部接口也能完整走通。</p><p>仅本机多浏览器共享演示，不做付款、发货、国家需求或销量预测。供应商只看聚合统计。</p></aside></div>
-      <details class="ai-panel"><summary>AI / 商品图片视觉标签（可选）</summary><p>默认使用固定样例标签分组。可选择1–9款，调用大模型识别可见风格、色调、轮廓与搭配场合；结果单独展示，不覆盖样例价格和主题，不鉴定材质。</p><label><input type="checkbox" data-ai-consent="stock">同意将所选样例商品图片与商品 ID 上传至大模型，不上传客户照片、成本或预订记录。</label><button class="button button-dark" type="button" data-ai="stock">大模型商品标签 ↗</button><p id="ai-stock-status" role="status"></p><pre id="ai-stock-result"></pre></details>
+      <div class="section-heading"><div><div class="eyebrow">SUPPLIER DASHBOARD / EXPOSURE LAB</div><h1>先让它被看见，<em>再看谁想要。</em></h1><p>商品标签 → 主题展示 → 用户偏好 → 聚合反馈。固定样例，不预测销量。</p></div><span id="inventory-source" class="demo-pill"></span></div>
+      <div class="inventory-layout"><div class="inventory-panel"><div class="inventory-toolbar"><h2 id="inventory-count"></h2><button id="inventory-select-all" class="text-button" type="button">全选 / 取消全选</button></div><div id="inventory-products" class="inventory-grid"></div><p id="inventory-error" class="form-error" role="alert"></p><button id="generate-drops" class="button button-dark" type="button">查看主题分组 ↗</button></div><aside class="inventory-explainer"><div class="eyebrow">A SIMPLE, WORKING DEMO</div><h2>每个数字，<br>都有来源。</h2><p>商品与价格是固定样例；曝光、喜欢、收藏来自实际演示操作，不预置兴趣数据。</p><p>主题分组、偏好权重与预算筛选均为规则。可选的个人照片分析不参与核心展示，不依赖外部接口也能完整走通。</p><p>不做付款、发货、国家需求或销量预测。供应商只看聚合兴趣统计。</p></aside></div>
+      <details class="ai-panel"><summary>AI / 商品图片视觉标签（可选）</summary><p>默认使用固定样例标签分组。可选择1–9款，调用大模型识别可见风格、色调、轮廓与搭配场合；结果单独展示，不覆盖样例价格和主题，不鉴定材质。</p><label><input type="checkbox" data-ai-consent="stock">同意将所选样例商品图片与商品 ID 上传至大模型，不上传客户照片或个人信息。</label><button class="button button-dark" type="button" data-ai="stock">大模型商品标签 ↗</button><p id="ai-stock-status" role="status"></p><pre id="ai-stock-result"></pre></details>
       <div id="inventory-output" hidden><h2>主题分组</h2><div id="inventory-drops" class="drop-grid"></div><details class="structured-output"><summary>结构化标签与分组 JSON</summary><pre id="inventory-json"></pre></details></div>
-      <section class="supplier-dashboard"><div class="inventory-toolbar"><h2>Show → Want · 演示聚合</h2><div><button id="refresh-dashboard" class="text-button" type="button">刷新 ↻</button><button id="reset-demo" class="text-button" type="button">重置演示计数</button></div></div><p class="catalog-note">约每3秒同步。想要率 = 喜欢曝光数 / 曝光数；收藏单独记录，预订不是销售。暂无曝光时显示“—”，不据此宣称市场需求。重置会清空所有演示会话的兴趣与预订。</p><div id="dashboard-totals" class="dashboard-totals"></div><div class="dashboard-scroll"><table><thead><tr><th>设计 / 样例</th><th>曝光</th><th>喜欢</th><th>想要率</th><th>收藏</th><th>当前预订</th><th>箱规</th></tr></thead><tbody id="dashboard-rows"></tbody></table></div><p id="dashboard-error" class="form-error" role="alert"></p></section>
+      <section class="supplier-dashboard"><div class="inventory-toolbar"><h2>Show → Want · 兴趣聚合</h2><div><button id="refresh-dashboard" class="text-button" type="button">刷新 ↻</button><button id="reset-demo" class="text-button" type="button">重置演示计数</button></div></div><p class="catalog-note">想要率 = 喜欢曝光数 / 曝光数；收藏单独记录。暂无曝光时显示“—”，不据此宣称市场需求。重置会清空演示数据。</p><div id="dashboard-totals" class="dashboard-totals"></div><div class="dashboard-scroll"><table><thead><tr><th>设计 / 样例</th><th>曝光</th><th>喜欢</th><th>想要率</th><th>收藏</th><th data-reservation-ui>当前预订</th><th data-reservation-ui>箱规</th></tr></thead><tbody id="dashboard-rows"></tbody></table></div><p id="dashboard-error" class="form-error" role="alert"></p></section>
       <div class="stage-actions"><a class="back-link" href="#home">← 返回首页</a><a class="button button-dark" href="#choice">消费者体验 ↗</a></div>
     </section>
     <form id="journey">

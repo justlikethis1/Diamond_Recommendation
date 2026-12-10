@@ -463,9 +463,9 @@ def analyze_photos():
         return jsonify(error="请先同意隐私说明。", code="CONSENT_REQUIRED"), 400
     api_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
     if not api_key:
-        return jsonify(error="尚未配置 DEEPSEEK_API_KEY，请联系服务管理员。", code="NOT_CONFIGURED"), 503
+        return jsonify(error="尚未配置大模型接口，请联系服务管理员。", code="NOT_CONFIGURED"), 503
     if any(ord(character) < 33 or ord(character) > 126 for character in api_key):
-        return jsonify(error="DEEPSEEK_API_KEY 格式无效，请检查空格或换行。", code="INVALID_CONFIGURATION"), 503
+        return jsonify(error="大模型接口配置格式无效，请联系服务管理员。", code="INVALID_CONFIGURATION"), 503
     try:
         analysis = analyze_with_deepseek({kind: prepare_image(file) for kind, file in uploaded.items()}, api_key)
     except ValueError as exc:

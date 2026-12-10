@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 import tempfile
 import threading
 import unittest
@@ -75,7 +76,20 @@ class GemdropBrowserTests(unittest.TestCase):
         page = page or self.page
         expect(page.locator(f'[data-page="{name}"]')).to_be_visible()
         self.assertEqual(page.locator("[data-page]:visible").count(), 1)
-        expect(page).to_have_url(self.url + "/#" + name)
+        expect(page).to_have_url(re.compile(re.escape(self.url) + r"/(?:\?[^#]*)?#" + name + "$"))
+
+    def enable_reservations(self, context=None):
+        context = context or self.context
+
+        def page_with_reservations(route):
+            response = route.fetch()
+            route.fulfill(response=response, body=response.text().replace(
+                'data-reservations="hidden"', 'data-reservations="visible"'))
+
+        context.route(re.compile(re.escape(self.url) + r"/(?:\?.*)?$"), page_with_reservations)
+        if context == self.context:
+            self.page.reload()
+            expect(self.page.locator("#start-button")).to_be_enabled()
 
     def choose(self, mode, page=None):
         page = page or self.page
@@ -126,13 +140,335 @@ class GemdropBrowserTests(unittest.TestCase):
         self.page.goto(self.url + "/#does-not-exist")
         self.visible_page("home")
 
+    def test_toggling_privacy_before_submit_does_not_withdraw(self):
+        posts = []
+        self.page.on("request", lambda request: posts.append(request.post_data_json)
+                     if request.method == "POST" and request.url.endswith("/api/commerce/consent") else None)
+        self.page.locator("#privacy-consent").check()
+        self.page.locator("#privacy-consent").uncheck()
+        self.page.wait_for_timeout(400)
+        self.assertEqual(posts, [])
+        expect(self.page.locator("#privacy-consent")).not_to_be_checked()
+        expect(self.page.locator("#system-notice")).to_be_empty()
+
+    def test_toggling_saved_consent_keeps_preferences_and_privacy_notice_is_generic(self):
+        self.choose("discover")
+        self.open_drop()
+        self.page.locator('[data-interest="saved"]').click()
+        expect(self.page.locator("#system-notice")).to_contain_text("收藏已记录")
+        self.page.locator('a.brand:visible').first.click()
+        self.visible_page("home")
+        posts = []
+        self.page.on("request", lambda request: posts.append(request.post_data_json)
+                     if request.method == "POST" and request.url.endswith("/api/commerce/consent") else None)
+        self.page.locator("#privacy-consent").uncheck()
+        self.page.locator("#privacy-consent").check()
+        self.page.wait_for_timeout(400)
+        self.assertEqual(posts, [])
+        expect(self.page.locator("#privacy-consent")).to_be_checked()
+        self.page.locator("#privacy-info").click()
+        expect(self.page.locator("#privacy-notice")).to_contain_text("上传至大模型")
+        expect(self.page.locator("#privacy-notice")).to_contain_text("保护你的隐私")
+        self.assertNotRegex(self.page.locator("#privacy-notice").inner_text(), r"DeepSeek|OpenAI|DPSK")
+        expect(self.page.locator("#privacy-consent")).to_be_checked()
+        self.page.goto(self.url + "/#gemid")
+        expect(self.page.locator("#gemid-summary")).to_contain_text("1 次偏好信号")
+
+    def test_leaving_card_while_exposure_pending_does_not_record_interest(self):
+        pending = []
+        interests = []
+
+        def pause_exposure(route):
+            if route.request.post_data_json["type"] == "shown":
+                pending.append(route)
+            else:
+                interests.append(route.request.post_data_json)
+                route.continue_()
+
+        self.page.route("**/api/commerce/events", pause_exposure)
+        self.choose("discover")
+        self.open_drop()
+        self.page.locator('[data-interest="right"]').click()
+        self.page.locator('a.brand:visible').first.click()
+        self.visible_page("home")
+        self.assertEqual(len(pending), 1)
+        pending[0].fulfill(json={"taste": {"weights": {}, "signal_count": 0}})
+        self.page.wait_for_timeout(200)
+        self.assertEqual(interests, [])
+        expect(self.page.locator("#system-notice")).to_be_empty()
+
+    def test_hidden_reservation_cancels_when_leaving_pending_exposure(self):
+        self.enable_reservations()
+        pending = []
+        reservations = []
+        self.page.route("**/api/commerce/events", lambda route: pending.append(route))
+        self.page.on("request", lambda request: reservations.append(request.post_data_json)
+                     if request.method == "POST" and request.url.endswith("/api/commerce/reserve") else None)
+        self.choose("discover")
+        self.open_drop()
+        self.page.locator("#reserve-product").click()
+        self.page.locator('a.brand:visible').first.click()
+        self.visible_page("home")
+        self.assertEqual(len(pending), 1)
+        pending[0].fulfill(json={"taste": {"weights": {}, "signal_count": 0}})
+        self.page.wait_for_timeout(200)
+        self.assertEqual(reservations, [])
+        expect(self.page.locator("#system-notice")).to_be_empty()
+
+    def test_find_rejects_partial_budget_numbers(self):
+        self.choose("find")
+        for query in ("预算.5元", "预算1e4", "预算5000abc", "预算-+5000元", "预算5万abc", "预算5 万abc"):
+            with self.subTest(query=query):
+                self.page.evaluate("location.hash = 'find'")
+                self.visible_page("find")
+                self.submit_find(query)
+                expect(self.page.locator("#find-error")).not_to_be_empty()
+                self.visible_page("find")
+        for query in ("预算0.5万元", "预算5 千元", "budget 5,000"):
+            with self.subTest(query=query):
+                self.page.evaluate("location.hash = 'find'")
+                self.visible_page("find")
+                self.submit_find(query, budget="1")
+                self.visible_page("terminal")
+                expect(self.page.locator("#find-summary")).to_contain_text("¥5,000")
+
+    def test_ai_match_discards_result_when_preferences_change(self):
+        self.page.clock.install()
+        self.page.clock.pause_at(self.page.evaluate("Date.now()"))
+        self.page.reload()
+        self.choose("find")
+        self.submit_find(category="earrings")
+        pending = []
+        self.page.route("**/api/ai/match", lambda route: pending.append(route))
+        self.page.locator(".ai-panel:visible summary").click()
+        self.page.locator('[data-ai-consent="match"]').check()
+        self.page.locator('[data-ai="match"]').click()
+        self.page.locator('[data-interest="saved"]').click()
+        expect(self.page.locator("#system-notice")).to_contain_text("收藏已记录")
+        self.assertEqual(len(pending), 1)
+        pending[0].fulfill(json={
+            "schema_version": 1, "source": "model", "kind": "match",
+            "analysis": {"matches": [{"id": identifier, "reason": "旧偏好分析"}
+                                     for identifier in pending[0].request.post_data_json["ids"]]},
+        })
+        expect(self.page.locator('[data-ai="match"]')).to_be_enabled()
+        expect(self.page.locator("#ai-match-result")).to_be_empty()
+        expect(self.page.locator("#ai-match-status")).to_contain_text("选择已变化")
+
+    def test_ai_match_keeps_completed_interest_when_card_order_is_unchanged(self):
+        self.page.clock.install()
+        self.page.clock.pause_at(self.page.evaluate("Date.now()"))
+        self.page.reload()
+        self.choose("find")
+        self.submit_find(category="earrings")
+        self.page.locator('[data-interest="saved"]').click()
+        expect(self.page.locator("#system-notice")).to_contain_text("收藏已记录")
+        calls = []
+
+        def respond(route):
+            ids = route.request.post_data_json["ids"]
+            calls.append(ids)
+            route.fulfill(json={
+                "schema_version": 1, "source": "model", "kind": "match",
+                "analysis": {"matches": [{"id": identifier, "reason": "日常轻巧搭配"} for identifier in ids]},
+            })
+
+        self.page.route("**/api/ai/match", respond)
+        self.page.locator(".ai-panel:visible summary").click()
+        self.page.locator('[data-ai-consent="match"]').check()
+        self.page.locator('[data-ai="match"]').click()
+        expect(self.page.locator("#ai-match-result")).to_contain_text("日常轻巧搭配")
+        expect(self.page.locator('[data-interest="saved"]')).to_be_disabled()
+        self.page.locator('[data-ai="match"]').click()
+        expect(self.page.locator('[data-ai="match"]')).to_be_enabled()
+        expect(self.page.locator('[data-interest="saved"]')).to_be_disabled()
+        self.assertEqual(len(calls), 1)
+        metrics = self.context.request.get(self.url + "/api/commerce/dashboard").json()
+        self.assertEqual(sum(item["shown"] for item in metrics["products"]), 1)
+        self.assertEqual(sum(item["saved"] for item in metrics["products"]), 1)
+
+    def test_changed_preferences_remove_cached_ai_reasons_from_cards(self):
+        self.page.clock.install()
+        self.page.clock.pause_at(self.page.evaluate("Date.now()"))
+        self.page.reload()
+        self.choose("find")
+        self.submit_find(category="earrings")
+
+        def respond(route):
+            route.fulfill(json={
+                "schema_version": 1, "source": "model", "kind": "match",
+                "analysis": {"matches": [{"id": identifier, "reason": "旧偏好的搭配理由"}
+                                         for identifier in route.request.post_data_json["ids"]]},
+            })
+
+        self.page.route("**/api/ai/match", respond)
+        self.page.locator(".ai-panel:visible summary").click()
+        self.page.locator('[data-ai-consent="match"]').check()
+        self.page.locator('[data-ai="match"]').click()
+        reason = self.page.locator("#products article .product-reason").first
+        expect(reason).to_contain_text("旧偏好的搭配理由")
+        self.page.locator('[data-interest="saved"]').click()
+        expect(self.page.locator("#system-notice")).to_contain_text("收藏已记录")
+        expect(self.page.locator("#ai-match-result")).to_be_empty()
+        expect(reason).not_to_contain_text("旧偏好的搭配理由")
+        expect(reason).to_contain_text("示意价格符合预算")
+        expect(self.page.locator('[data-interest="saved"]')).to_be_disabled()
+        metrics = self.context.request.get(self.url + "/api/commerce/dashboard").json()
+        self.assertEqual(sum(item["shown"] for item in metrics["products"]), 1)
+
+    def test_changed_inventory_selection_immediately_hides_old_ai_labels(self):
+        self.page.clock.install()
+        self.page.clock.pause_at(self.page.evaluate("Date.now()"))
+        self.page.reload()
+        self.page.goto(self.url + "/#inventory")
+        calls = []
+
+        def respond(route):
+            ids = route.request.post_data_json["ids"]
+            calls.append(ids)
+            route.fulfill(json={
+                "schema_version": 1, "source": "model", "kind": "stock",
+                "analysis": {"items": [{"id": identifier, "style": "minimal", "metal": "gold",
+                                        "texture": "smooth", "occasion": "daily", "summary": "所选商品标签"}
+                                       for identifier in ids]},
+            })
+
+        self.page.route("**/api/ai/stock", respond)
+        self.page.locator(".ai-panel:visible summary").click()
+        self.page.locator('[data-ai-consent="stock"]').check()
+        self.page.locator('[data-ai="stock"]').click()
+        expect(self.page.locator("#ai-stock-result")).to_contain_text("所选商品标签")
+        self.page.locator("#inventory-products input").first.uncheck()
+        expect(self.page.locator("#ai-stock-result")).to_be_empty()
+        self.page.locator('[data-ai="stock"]').click()
+        expect(self.page.locator("#ai-stock-result")).to_contain_text("所选商品标签")
+        self.assertEqual([len(ids) for ids in calls], [9, 8])
+
+    def test_old_poll_response_cannot_erase_saved_preferences(self):
+        self.page.clock.install()
+        self.page.clock.pause_at(self.page.evaluate("Date.now()"))
+        self.page.reload()
+        self.choose("discover")
+        self.open_drop()
+        previous = self.context.request.get(self.url + "/api/commerce/state").json()
+        pending = []
+        self.page.route("**/api/commerce/state", lambda route: pending.append(route))
+        self.page.clock.fast_forward(3001)
+        self.page.wait_for_timeout(100)
+        self.assertEqual(len(pending), 1)
+        self.page.locator('[data-interest="saved"]').click()
+        expect(self.page.locator("#system-notice")).to_contain_text("收藏已记录")
+        pending[0].fulfill(json=previous)
+        self.page.locator('a[href="#gemid"]:visible').first.click()
+        expect(self.page.locator("#gemid-summary")).to_contain_text("1 次偏好信号")
+
+    def test_last_card_prevents_conflicting_or_repeated_interest(self):
+        self.choose("find")
+        self.submit_find(category="earrings")
+        self.visible_page("terminal")
+        expect(self.page.locator("#product-status")).to_have_text("1 / 1")
+        self.page.locator('[data-interest="right"]').click()
+        expect(self.page.locator("#system-notice")).to_contain_text("喜欢已记录")
+        expect(self.page.locator('[data-interest="right"]')).to_be_disabled()
+        expect(self.page.locator('[data-interest="passed"]')).to_be_disabled()
+        self.page.locator('[data-interest="saved"]').click()
+        expect(self.page.locator("#system-notice")).to_contain_text("收藏已记录")
+        expect(self.page.locator('[data-interest="saved"]')).to_be_disabled()
+
+    def test_privacy_input_waits_for_initial_state(self):
+        pending = []
+        previous = self.context.request.get(self.url + "/api/commerce/state").json()
+        self.page.route("**/api/commerce/state", lambda route: pending.append(route))
+        self.page.reload()
+        try:
+            expect(self.page.locator("#privacy-consent")).to_be_disabled()
+            expect(self.page.locator("#start-button")).to_be_disabled()
+        finally:
+            self.assertEqual(len(pending), 1)
+            pending[0].fulfill(json=previous)
+        expect(self.page.locator("#privacy-consent")).to_be_enabled()
+
+    def test_old_dashboard_response_cannot_restore_reset_counts(self):
+        self.page.clock.install()
+        self.page.clock.pause_at(self.page.evaluate("Date.now()"))
+        self.page.reload()
+        self.choose("discover")
+        self.open_drop()
+        self.page.locator('[data-interest="saved"]').click()
+        expect(self.page.locator("#system-notice")).to_contain_text("收藏已记录")
+        self.page.locator('a[href="#inventory"]:visible').click()
+        expect(self.page.locator("#dashboard-totals")).to_contain_text("收藏 1 次")
+        previous = self.context.request.get(self.url + "/api/commerce/dashboard").json()
+        pending = []
+
+        def pause_first_dashboard(route):
+            if not pending:
+                pending.append(route)
+            else:
+                route.continue_()
+
+        self.page.route("**/api/commerce/dashboard", pause_first_dashboard)
+        self.page.locator("#refresh-dashboard").click()
+        self.page.locator("#reset-demo").click()
+        expect(self.page.locator("#reset-demo")).to_be_enabled()
+        expect(self.page.locator("#dashboard-totals")).to_contain_text("收藏 0 次")
+        self.assertEqual(len(pending), 1)
+        pending[0].fulfill(json=previous)
+        self.page.wait_for_timeout(200)
+        expect(self.page.locator("#dashboard-totals")).to_contain_text("收藏 0 次")
+
+    def test_withdrawal_from_another_tab_clears_local_photos_and_navigation(self):
+        self.page.clock.install()
+        self.page.clock.pause_at(self.page.evaluate("Date.now()"))
+        self.page.reload()
+        self.choose("discover")
+        self.upload()
+        response = self.context.request.post(self.url + "/api/commerce/consent",
+                                            data={"accepted": False}, headers={"Origin": self.url})
+        self.assertEqual(response.status, 200)
+        self.page.clock.fast_forward(3001)
+        self.visible_page("home")
+        self.assertEqual(self.page.locator('[data-photo="hand"]').evaluate("input => input.files.length"), 0)
+        expect(self.page.locator("#upload-hand")).not_to_have_class(re.compile("has-image"))
+        expect(self.page.locator("#privacy-consent")).not_to_be_checked()
+
+    def test_old_ai_result_is_not_restored_after_withdrawal_and_new_consent(self):
+        self.choose("discover")
+        self.open_drop()
+        self.page.locator('[data-interest="saved"]').click()
+        expect(self.page.locator("#system-notice")).to_contain_text("收藏已记录")
+        previous = self.context.request.get(self.url + "/api/commerce/state").json()
+        pending = []
+        self.page.route("**/api/ai/profile", lambda route: pending.append(route))
+        self.page.locator('a[href="#gemid"]:visible').first.click()
+        self.page.locator(".ai-panel:visible summary").click()
+        self.page.locator('[data-ai-consent="profile"]').check()
+        self.page.locator('[data-ai="profile"]').click()
+        self.page.locator('a.brand:visible').first.click()
+        self.page.locator("#withdraw-consent").click()
+        expect(self.page.locator("#system-notice")).to_contain_text("已撤回授权")
+        self.choose("discover")
+        self.open_drop()
+        self.page.locator('[data-interest="saved"]').click()
+        expect(self.page.locator("#system-notice")).to_contain_text("收藏已记录")
+        self.page.locator('a[href="#gemid"]:visible').first.click()
+        self.assertEqual(len(pending), 1)
+        pending[0].fulfill(json={
+            "schema_version": 1, "source": "model", "kind": "profile",
+            "analysis": {"title": "旧画像", "summary": "撤回前的旧分析", "style": "unknown",
+                         "evidence": [{"tag": next(iter(previous["taste"]["weights"])), "reason": "旧记录"}]},
+        })
+        expect(self.page.locator('[data-ai="profile"]')).to_be_enabled()
+        expect(self.page.locator("#ai-profile-result")).to_be_empty()
+
     def test_discover_buttons_and_swipe_update_interest(self):
         self.choose("discover")
         self.assertEqual(self.page.locator("#discover-drops article").count(), 3)
         self.open_drop()
-        expect(self.page.locator("#reservation-progress")).to_contain_text("0 / 2")
+        expect(self.page.locator("#reserve-product")).to_be_hidden()
         card = self.page.locator('#products article[data-stack-position="0"]')
         box = card.bounding_box()
+        assert box is not None
         self.page.mouse.move(box["x"] + box["width"] / 2, box["y"] + 100)
         self.page.mouse.down()
         self.page.mouse.move(box["x"] + box["width"] / 2 + 110, box["y"] + 100, steps=8)
@@ -145,6 +481,59 @@ class GemdropBrowserTests(unittest.TestCase):
         expect(self.page.locator("#gemid-summary")).to_contain_text("2 次偏好信号")
         self.page.locator("#gemid-back").click()
         self.visible_page("discover")
+
+    def test_skipped_design_is_not_reported_as_missing_preferences(self):
+        self.choose("find")
+        self.submit_find(category="earrings")
+        self.page.locator('[data-interest="passed"]').click()
+        expect(self.page.locator("#system-notice")).to_contain_text("跳过已记录")
+        self.page.locator('a[href="#gemid"]:visible').first.click()
+        self.visible_page("gemid")
+        state = self.context.request.get(self.url + "/api/commerce/state").json()
+        self.assertEqual(state["taste"]["signal_count"], 1)
+        self.assertTrue(all(weight < 0 for weight in state["taste"]["weights"].values()))
+        expect(self.page.locator("#gemid-summary")).to_contain_text("1 次偏好信号")
+        expect(self.page.locator("#gemid-summary")).not_to_contain_text("还没有偏好信号")
+
+    def test_skipped_design_weights_lower_subsequent_find_ranking(self):
+        self.choose("discover")
+        self.open_drop()
+        skipped = self.page.locator('#products article[data-stack-position="0"]').get_attribute("data-product-id")
+        self.page.locator('[data-interest="passed"]').click()
+        expect(self.page.locator("#system-notice")).to_contain_text("跳过已记录")
+        self.page.locator('a[href="#find"]:visible').click()
+        self.visible_page("find")
+        self.submit_find()
+        self.visible_page("terminal")
+        ranked = self.page.evaluate("selected.map(({id, score}) => ({id, score}))")
+        skipped_score = next(item["score"] for item in ranked if item["id"] == skipped)
+        self.assertNotEqual(ranked[0]["id"], skipped)
+        self.assertGreater(ranked[0]["score"], skipped_score)
+
+    def test_photo_completion_restores_report_link_after_leaving_page(self):
+        self.page.clock.install()
+        self.page.clock.pause_at(self.page.evaluate("Date.now()"))
+        self.page.reload()
+        self.choose("discover")
+        pending = []
+        self.page.route("**/api/analyze-photos", lambda route: pending.append(route))
+        self.upload()
+        self.finish_questionnaire()
+        self.page.locator("#results-next").click()
+        expect(self.page.locator("#results-next")).to_have_attribute("aria-disabled", "true")
+        self.page.locator('a[href="#gemid"]:visible').first.click()
+        self.visible_page("gemid")
+        self.assertEqual(len(pending), 1)
+        pending[0].fulfill(json=PHOTO_RESULT)
+        expect(self.page.locator('[data-page="results"] .photo-analysis-status')).to_have_attribute(
+            "data-analysis-state", "ready")
+        self.visible_page("gemid")
+        self.page.go_back()
+        self.visible_page("results")
+        expect(self.page.locator("#results-next")).to_have_text("查看匹配设计 →")
+        self.assertIsNone(self.page.locator("#results-next").get_attribute("aria-disabled"))
+        self.page.locator("#results-next").click()
+        self.visible_page("recommendations")
 
     def test_cross_mode_link_history_and_refresh_are_safe(self):
         self.choose("discover")
@@ -170,7 +559,9 @@ class GemdropBrowserTests(unittest.TestCase):
         self.assertGreater(products.count(), 0)
         for card in products.all():
             self.assertEqual(card.get_attribute("data-category"), "earrings")
-            self.assertLessEqual(float(card.get_attribute("data-price")), 5000)
+            price = card.get_attribute("data-price")
+            assert price is not None
+            self.assertLessEqual(float(price), 5000)
         self.page.locator("#terminal-back").click()
         self.submit_find(budget="1", category="ring")
         self.visible_page("terminal")
@@ -186,11 +577,13 @@ class GemdropBrowserTests(unittest.TestCase):
                 expect(self.page.locator("#find-error")).not_to_be_empty()
 
     def test_two_browsers_share_unlock_cancel_and_dashboard(self):
+        self.enable_reservations()
         self.choose("discover")
         self.open_drop()
         self.page.locator("#reserve-product").click()
         expect(self.page.locator("#reserve-product")).to_have_text("取消预订")
         second_context = self.browser.new_context()
+        self.enable_reservations(second_context)
         try:
             second = second_context.new_page()
             second.on("pageerror", lambda error: self.errors.append(str(error)))
@@ -221,7 +614,9 @@ class GemdropBrowserTests(unittest.TestCase):
         self.visible_page("inventory")
         self.page.locator("#generate-drops").click()
         self.assertEqual(self.page.locator("#inventory-drops article").count(), 3)
-        output = json.loads(self.page.locator("#inventory-json").text_content())
+        content = self.page.locator("#inventory-json").text_content()
+        assert content is not None
+        output = json.loads(content)
         self.assertEqual(output["inventory_count"], 9)
         self.assertEqual(sum(len(drop["product_ids"]) for drop in output["drops"]), 9)
         self.assertEqual(self.page.locator("#dashboard-rows tr").count(), 9)
@@ -258,6 +653,56 @@ class GemdropBrowserTests(unittest.TestCase):
         self.page.locator("#results-next").click()
         self.visible_page("recommendations")
         self.assertEqual(len(calls), 1)
+
+    def test_photo_analysis_uses_saved_authorization_not_unsaved_checkbox(self):
+        calls = []
+        self.page.route("**/api/analyze-photos", lambda route: (
+            calls.append(route.request.url), route.fulfill(json=PHOTO_RESULT)))
+        self.choose("discover")
+        self.page.locator('a.brand:visible').first.click()
+        self.visible_page("home")
+        self.page.locator("#privacy-consent").uncheck()
+        self.assertTrue(self.context.request.get(self.url + "/api/commerce/state").json()["consent"])
+        self.page.evaluate("location.hash = 'discover'")
+        self.visible_page("discover")
+        self.upload()
+        self.finish_questionnaire()
+        self.assertEqual(len(calls), 1, "Explicitly continuing with photos must use the saved authorization")
+        expect(self.page.locator('[data-page="results"] .photo-analysis-status')).to_have_attribute(
+            "data-analysis-state", "ready")
+        self.page.locator("#results-next").click()
+        self.visible_page("recommendations")
+
+    def test_find_questionnaire_summary_matches_actual_recommendation_conditions(self):
+        self.choose("find")
+        self.submit_find(category="earrings")
+        self.visible_page("terminal")
+        expect(self.page.locator("#find-summary")).to_contain_text("耳饰")
+        self.page.locator("#terminal-back").click()
+        self.page.locator('a[href="#photos"]:visible').first.click()
+        self.page.locator("#photos-next").click()
+        self.visible_page("preferences")
+        self.page.locator('[data-page="preferences"] [name="category"][value="ring"]').check()
+        for _ in range(3):
+            self.page.locator('[data-page="preferences"] [data-deck-action="next"]').click()
+        self.page.locator('[data-page="preferences"] [name="budget"][value="high"]').check()
+        self.page.locator('[data-page="preferences"] .deck-finish').click()
+        for _ in range(3):
+            self.page.locator('[data-page="lifestyle"] [data-deck-action="next"]').click()
+        self.page.locator('[data-page="lifestyle"] .deck-finish').click()
+        self.visible_page("results")
+        self.page.locator("#results-next").click()
+        self.visible_page("terminal")
+        cards = self.page.locator("#products article")
+        self.assertGreater(cards.count(), 0)
+        for card in cards.all():
+            self.assertEqual(card.get_attribute("data-category"), "ring")
+            price = card.get_attribute("data-price")
+            assert price is not None
+            self.assertGreater(float(price), 10000)
+        expect(self.page.locator("#find-summary")).to_contain_text("戒指")
+        expect(self.page.locator("#find-summary")).to_contain_text("10000元以上")
+        expect(self.page.locator("#find-summary")).not_to_contain_text("耳饰")
 
     def test_invalid_photo_result_then_retry(self):
         calls = []
@@ -306,14 +751,16 @@ class GemdropBrowserTests(unittest.TestCase):
         self.assertEqual(len(pending), 1)
 
     def test_withdraw_consent_clears_own_reservation(self):
+        self.enable_reservations()
         self.choose("discover")
         self.open_drop()
         self.page.locator("#reserve-product").click()
         expect(self.page.locator("#reserve-product")).to_have_text("取消预订")
         self.page.locator('a.brand:visible').first.click()
         self.visible_page("home")
-        self.page.locator("#privacy-consent").uncheck()
-        expect(self.page.locator("#system-notice")).to_contain_text("已撤回同意")
+        self.page.locator("#withdraw-consent").click()
+        expect(self.page.locator("#system-notice")).to_contain_text("已撤回授权")
+        self.assertNotIn("已提交的照片", self.page.locator("#system-notice").inner_text())
         self.page.goto(self.url + "/#discover")
         self.visible_page("home")
         self.choose("discover")
@@ -407,11 +854,13 @@ class GemdropBrowserTests(unittest.TestCase):
         self.page.locator(".ai-panel:visible summary").click()
         self.page.locator('[data-ai-consent="match"]').check()
         self.page.locator('[data-ai="match"]').click()
-        expect(self.page.locator("#ai-match-status")).to_contain_text("本地规则演示仍可继续")
-        self.page.locator("#reserve-product").click()
-        expect(self.page.locator("#reserve-product")).to_have_text("取消预订")
+        expect(self.page.locator("#ai-match-status")).to_contain_text("仍可继续浏览")
+        self.page.locator('[data-interest="saved"]').click()
+        expect(self.page.locator("#system-notice")).to_contain_text("收藏已记录")
+        expect(self.page.locator("#reserve-product")).to_be_hidden()
 
     def test_invitation_opens_same_item_for_another_browser_and_client_dashboard(self):
+        self.enable_reservations()
         self.page.evaluate("""() => {
           Object.defineProperty(navigator, 'share', {value: undefined, configurable:true});
           Object.defineProperty(navigator, 'clipboard', {value: {writeText: () => Promise.reject(new Error('manual copy test'))}, configurable:true});
@@ -422,6 +871,7 @@ class GemdropBrowserTests(unittest.TestCase):
         self.page.locator("#reserve-product").click()
         expect(self.page.locator("#reserve-product")).to_have_text("取消预订")
         identifier = self.page.locator('#products article[data-stack-position="0"]').get_attribute("data-product-id")
+        assert identifier is not None
         self.page.locator("#invite-friends").click()
         expect(self.page.locator("#invite-text")).to_be_visible()
         text = self.page.locator("#invite-text").input_value()
@@ -429,6 +879,7 @@ class GemdropBrowserTests(unittest.TestCase):
         url = text.splitlines()[-1]
         self.assertIn("?item=" + identifier, url)
         context = self.browser.new_context()
+        self.enable_reservations(context)
         try:
             second = context.new_page()
             second.on("pageerror", lambda error: self.errors.append(str(error)))
@@ -446,6 +897,49 @@ class GemdropBrowserTests(unittest.TestCase):
             self.assertEqual(self.page.locator("#my-reservations .reservation-tile").count(), 1)
         finally:
             context.close()
+
+    def test_hidden_reservations_across_pages_and_static_price(self):
+        requests = []
+        self.page.on("request", lambda request: requests.append(request.url))
+
+        def discounted_state(route):
+            response = route.fetch()
+            result = response.json()
+            result["products"][0].update(quantity=4, current_price=1, reserved=True)
+            route.fulfill(json=result)
+
+        self.page.route("**/api/commerce/state", discounted_state)
+        self.page.reload()
+        label = self.page.locator(".start-consent").inner_text()
+        self.assertIn("个性化推荐", label)
+        self.assertNotRegex(label, r"demo|预订|箱规|不付款|不发货")
+        self.choose("discover")
+        self.open_drop()
+        expect(self.page.locator("#reservation-progress")).to_contain_text("4 / 2", timeout=7000)
+        for selector in ("#reserve-product", "#invite-friends", "#price-tiers", "#reservation-progress", "#supplier-deadline"):
+            expect(self.page.locator(selector)).to_be_hidden()
+        expect(self.page.locator("#products article").first.locator(".product-bottom strong")).to_have_text("¥3,680")
+        self.assertNotRegex(self.page.locator('[data-page="recommendations"]').inner_text(), r"预订|邀请|整箱|箱规|共享")
+        self.page.locator('a[href="#gemid"]:visible').first.click()
+        expect(self.page.locator(".client-reservations")).to_be_hidden()
+        self.page.goto(self.url + "/#find")
+        self.submit_find()
+        self.visible_page("terminal")
+        self.assertNotRegex(self.page.locator('[data-page="terminal"]').inner_text(), r"预订|邀请|整箱|箱规|共享")
+        self.page.locator('a[href="#inventory"]:visible').first.click()
+        self.visible_page("inventory")
+        self.assertEqual(self.page.locator(".dashboard-scroll th:visible").count(), 5)
+        self.assertEqual(self.page.locator("#dashboard-rows tr").first.locator("td").count(), 5)
+        self.assertNotRegex(self.page.locator('[data-page="inventory"]').inner_text(), r"预订|邀请|整箱|箱规|共享")
+        self.assertFalse(any("/api/commerce/reserve" in url for url in requests))
+
+    def test_hidden_invitation_links_do_not_activate_reservation_flow(self):
+        self.page.goto(self.url + "/?item=design-1#home")
+        expect(self.page.locator("#invite-notice")).to_be_hidden()
+        expect(self.page.locator("#start-button")).to_contain_text("选择我的体验")
+        self.choose("discover")
+        self.visible_page("discover")
+        expect(self.page.locator("#discover-drops")).to_be_visible()
 
 
 if __name__ == "__main__":

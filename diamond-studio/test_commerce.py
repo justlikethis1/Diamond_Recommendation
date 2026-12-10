@@ -60,7 +60,8 @@ class CommerceTests(unittest.TestCase):
         signal = self.shown()
         self.assertEqual(self.post("events", {**signal, "type": "shown"}).status_code, 200)
         self.assertEqual(self.post("events", {**signal, "type": "right"}).status_code, 200)
-        self.assertEqual(self.post("events", {**signal, "type": "passed"}).status_code, 200)
+        self.assertEqual(self.post("events", {**signal, "type": "right"}).status_code, 200)
+        self.assertEqual(self.post("events", {**signal, "type": "passed"}).status_code, 409)
         other = self.state()["products"][1]["id"]
         self.assertEqual(self.post("events", {**signal, "product_id": other, "type": "saved"}).status_code, 400)
         self.assertEqual(self.post("events", {**signal, "exposure_id": uuid.uuid4().hex, "type": "saved"}).status_code, 400)

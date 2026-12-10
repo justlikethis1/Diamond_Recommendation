@@ -144,10 +144,14 @@ def record_event(db, client, payload):
         raise CommerceError("曝光与商品不匹配。")
     if kind != "shown" and not prior:
         raise CommerceError("请先查看商品，再记录兴趣。")
-    if kind in ("right", "passed") and db.execute(
-        "SELECT 1 FROM events WHERE client=? AND exposure=? AND type IN ('right','passed')", (client, exposure)
-    ).fetchone():
-        return
+    if kind in ("right", "passed"):
+        decision = db.execute(
+            "SELECT type FROM events WHERE client=? AND exposure=? AND type IN ('right','passed')", (client, exposure)
+        ).fetchone()
+        if decision:
+            if decision["type"] != kind:
+                raise CommerceError("本次曝光已记录另一种选择，请查看其他设计。", 409)
+            return
     db.execute("INSERT OR IGNORE INTO events(client,product,type,exposure) VALUES (?,?,?,?)",
                (client, product, kind, exposure))
 
