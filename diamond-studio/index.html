@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/style.css">
   <script defer src="/app.js"></script>
 </head>
-<body data-reservations="hidden">
+<body data-reservations="visible">
   <header class="header">
     <a class="brand" href="#home" aria-label="GEMDROP 首页">gemdrop<span>✳</span></a>
     <a class="header-center" href="#gemid">我的设计偏好 ↗</a>
@@ -23,6 +23,7 @@
           <div class="eyebrow">EXPOSURE, NOT PREDICTION.</div>
           <h1>不是没人喜欢，<br><em>只是还没被看见。</em></h1>
           <p>随心发现喜欢的设计，或带着需求找到合适首饰。<br>让每一次选择，都更贴近你的风格。</p>
+          <p class="hero-unlock">看上同一款的人越多，价格越低，最低到样例批发价。预订免费，可随时取消。</p>
           <p id="invite-notice" class="invite-notice" data-reservation-ui hidden></p>
           <form id="start-form">
             <label class="start-consent"><input type="checkbox" id="privacy-consent" required disabled><span>我同意将浏览偏好用于个性化推荐。<button id="privacy-info" class="privacy-link" type="button" aria-controls="privacy-notice" aria-expanded="false">隐私说明</button></span></label>
@@ -38,14 +39,14 @@
     <section class="page choice-page" data-page="choice" hidden>
       <div class="choice-inner"><div class="eyebrow">CHOOSE YOUR INTENT</div><h1>想逛逛，<em>还是想找到？</em></h1><p>两种体验，同一个库存。无需先完成问卷。</p>
         <div class="journey-choices">
-          <button class="journey-choice choice-discover" type="button" data-mode-choice="discover"><span class="choice-top">01 / DISCOVER <span>✳</span></span><span class="choice-art">✿</span><strong>随心发现</strong><small>滑动设计，记录喜欢；每一次选择都让 GEM ID 更贴近你。</small><span class="choice-enter">开始探索 ↗</span></button>
-          <button class="journey-choice choice-find" type="button" data-mode-choice="find"><span class="choice-top">02 / FIND <span>◈</span></span><span class="choice-art">◇</span><strong>带着目的找</strong><small>告诉我们场合、预算与风格，获得三款可解释的匹配。</small><span class="choice-enter">找到合适设计 ↗</span></button>
+          <button class="journey-choice choice-discover" type="button" data-mode-choice="discover"><span class="choice-top">01 / DISCOVER <span>✳</span></span><span class="choice-art">✿</span><strong>随心发现</strong><small>滑动设计，记录喜欢；免费预订同款的人越多，价格越低。</small><span class="choice-enter">开始探索 ↗</span></button>
+          <button class="journey-choice choice-find" type="button" data-mode-choice="find"><span class="choice-top">02 / FIND <span>◈</span></span><span class="choice-art">◇</span><strong>带着目的找</strong><small>告诉我们场合、预算与风格，获得三款可解释的匹配，可免费预订解锁价格。</small><span class="choice-enter">找到合适设计 ↗</span></button>
         </div><div class="choice-foot"><a class="back-link" href="#home">← 返回首页</a><span>浏览主题，或按预算与风格直接匹配。</span></div>
       </div>
     </section>
     <section class="page section-wrap" data-page="discover" hidden>
       <div class="section-heading"><div><div class="eyebrow">DISCOVER / UNSEEN EDITS</div><h1>未被看见，<em>不等于不值得。</em></h1><p>右滑喜欢、左滑跳过，也可以使用按钮。你的偏好可以不止一种。</p></div><a class="text-button" href="#gemid">我的 GEM ID ↗</a></div>
-      <div class="drop-banner"><div><span class="eyebrow">FIND YOUR SPARK</span><strong>从喜欢的风格，发现适合你的设计。</strong><small>喜欢、收藏和跳过会更新你的设计偏好，让下一次匹配更贴近你。</small></div><span class="drop-symbol">✳</span></div>
+      <div class="drop-banner"><div><span class="eyebrow">FIND YOUR SPARK</span><strong>从喜欢的风格，发现适合你的设计。</strong><small>喜欢、收藏和跳过会更新你的设计偏好；免费预订同款的人越多，样例价格越低。</small></div><span class="drop-symbol">✳</span></div>
       <div class="drop-grid" id="discover-drops"></div>
       <div class="stage-actions"><a class="back-link" href="#choice">← 切换体验</a><a class="text-button" href="#photos">可选：照片与问卷精细匹配 ↗</a></div>
     </section>

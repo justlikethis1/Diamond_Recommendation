@@ -465,7 +465,8 @@ class GemdropBrowserTests(unittest.TestCase):
         self.choose("discover")
         self.assertEqual(self.page.locator("#discover-drops article").count(), 3)
         self.open_drop()
-        expect(self.page.locator("#reserve-product")).to_be_hidden()
+        expect(self.page.locator("#reserve-product")).to_be_visible()
+        expect(self.page.locator("#price-tiers span").first).to_be_visible()
         card = self.page.locator('#products article[data-stack-position="0"]')
         box = card.bounding_box()
         assert box is not None
@@ -857,7 +858,7 @@ class GemdropBrowserTests(unittest.TestCase):
         expect(self.page.locator("#ai-match-status")).to_contain_text("仍可继续浏览")
         self.page.locator('[data-interest="saved"]').click()
         expect(self.page.locator("#system-notice")).to_contain_text("收藏已记录")
-        expect(self.page.locator("#reserve-product")).to_be_hidden()
+        expect(self.page.locator("#reserve-product")).to_be_visible()
 
     def test_invitation_opens_same_item_for_another_browser_and_client_dashboard(self):
         self.enable_reservations()
@@ -898,7 +899,7 @@ class GemdropBrowserTests(unittest.TestCase):
         finally:
             context.close()
 
-    def test_hidden_reservations_across_pages_and_static_price(self):
+    def test_reservations_across_pages_and_tiered_price(self):
         requests = []
         self.page.on("request", lambda request: requests.append(request.url))
 
@@ -916,27 +917,27 @@ class GemdropBrowserTests(unittest.TestCase):
         self.choose("discover")
         self.open_drop()
         expect(self.page.locator("#reservation-progress")).to_contain_text("4 / 2", timeout=7000)
-        for selector in ("#reserve-product", "#invite-friends", "#price-tiers", "#reservation-progress", "#supplier-deadline"):
-            expect(self.page.locator(selector)).to_be_hidden()
-        expect(self.page.locator("#products article").first.locator(".product-bottom strong")).to_have_text("¥3,680")
-        self.assertNotRegex(self.page.locator('[data-page="recommendations"]').inner_text(), r"预订|邀请|整箱|箱规|共享")
+        for selector in ("#reserve-product", "#invite-friends", "#price-tiers", "#supplier-deadline"):
+            expect(self.page.locator(selector)).to_be_visible()
+        expect(self.page.locator("#reserve-product")).to_have_text("取消预订")
+        expect(self.page.locator("#products article").first.locator(".product-bottom strong")).to_have_text("¥1")
+        expect(self.page.locator('[data-page="recommendations"]')).to_contain_text("预订")
         self.page.locator('a[href="#gemid"]:visible').first.click()
-        expect(self.page.locator(".client-reservations")).to_be_hidden()
+        expect(self.page.locator(".client-reservations")).to_be_visible()
         self.page.goto(self.url + "/#find")
         self.submit_find()
         self.visible_page("terminal")
-        self.assertNotRegex(self.page.locator('[data-page="terminal"]').inner_text(), r"预订|邀请|整箱|箱规|共享")
+        expect(self.page.locator("#reserve-product")).to_be_visible()
         self.page.locator('a[href="#inventory"]:visible').first.click()
         self.visible_page("inventory")
-        self.assertEqual(self.page.locator(".dashboard-scroll th:visible").count(), 5)
-        self.assertEqual(self.page.locator("#dashboard-rows tr").first.locator("td").count(), 5)
-        self.assertNotRegex(self.page.locator('[data-page="inventory"]').inner_text(), r"预订|邀请|整箱|箱规|共享")
+        self.assertEqual(self.page.locator(".dashboard-scroll th:visible").count(), 7)
+        self.assertEqual(self.page.locator("#dashboard-rows tr").first.locator("td").count(), 7)
         self.assertFalse(any("/api/commerce/reserve" in url for url in requests))
 
-    def test_hidden_invitation_links_do_not_activate_reservation_flow(self):
+    def test_invitation_link_activates_reservation_flow(self):
         self.page.goto(self.url + "/?item=design-1#home")
-        expect(self.page.locator("#invite-notice")).to_be_hidden()
-        expect(self.page.locator("#start-button")).to_contain_text("选择我的体验")
+        expect(self.page.locator("#invite-notice")).to_contain_text("朋友邀请你")
+        expect(self.page.locator("#start-button")).to_contain_text("查看朋友的邀请")
         self.choose("discover")
         self.visible_page("discover")
         expect(self.page.locator("#discover-drops")).to_be_visible()
