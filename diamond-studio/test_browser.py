@@ -104,7 +104,7 @@ class GemdropBrowserTests(unittest.TestCase):
         page.locator('[data-drop="minimal"]').click()
         self.visible_page("recommendations", page)
 
-    def submit_find(self, query="", budget="5000", category="unknown"):
+    def submit_find(self, query="", budget="100", category="unknown"):
         self.page.locator("#find-query").fill(query)
         self.page.locator('#find-form [name="maxBudget"]').fill(budget)
         self.page.locator('#find-form [name="category"]').select_option(category)
@@ -217,27 +217,27 @@ class GemdropBrowserTests(unittest.TestCase):
 
     def test_find_rejects_partial_budget_numbers(self):
         self.choose("find")
-        for query in ("预算.5元", "预算1e4", "预算5000abc", "预算-+5000元", "预算5万abc", "预算5 万abc"):
+        for query in ("预算.5美元", "预算1e4", "预算50abc", "USD50abc", "预算-+50美元", "预算5万abc", "预算50,00美元"):
             with self.subTest(query=query):
                 self.page.evaluate("location.hash = 'find'")
                 self.visible_page("find")
                 self.submit_find(query)
                 expect(self.page.locator("#find-error")).not_to_be_empty()
                 self.visible_page("find")
-        for query in ("预算0.5万元", "预算5 千元", "budget 5,000"):
+        for query in ("预算50美元", "预算$50", "budget 50", "USD 50", "USD50", "$50", "50美元"):
             with self.subTest(query=query):
                 self.page.evaluate("location.hash = 'find'")
                 self.visible_page("find")
                 self.submit_find(query, budget="1")
                 self.visible_page("terminal")
-                expect(self.page.locator("#find-summary")).to_contain_text("¥5,000")
+                expect(self.page.locator("#find-summary")).to_contain_text("$50")
 
     def test_ai_match_discards_result_when_preferences_change(self):
         self.page.clock.install()
         self.page.clock.pause_at(self.page.evaluate("Date.now()"))
         self.page.reload()
         self.choose("find")
-        self.submit_find(category="earrings")
+        self.submit_find(budget="40", category="earrings")
         pending = []
         self.page.route("**/api/ai/match", lambda route: pending.append(route))
         self.page.locator(".ai-panel:visible summary").click()
@@ -364,7 +364,7 @@ class GemdropBrowserTests(unittest.TestCase):
 
     def test_last_card_prevents_conflicting_or_repeated_interest(self):
         self.choose("find")
-        self.submit_find(category="earrings")
+        self.submit_find(budget="40", category="earrings")
         self.visible_page("terminal")
         expect(self.page.locator("#product-status")).to_have_text("1 / 1")
         self.page.locator('[data-interest="right"]').click()
@@ -505,7 +505,7 @@ class GemdropBrowserTests(unittest.TestCase):
         self.visible_page("find")
         self.submit_find()
         self.visible_page("terminal")
-        ranked = self.page.evaluate("selected.map(({id, score}) => ({id, score}))")
+        ranked = self.page.evaluate("rank({...findContext.answers, metal:'unknown', outfit:'unknown'}).map(({id, score}) => ({id, score}))")
         skipped_score = next(item["score"] for item in ranked if item["id"] == skipped)
         self.assertNotEqual(ranked[0]["id"], skipped)
         self.assertGreater(ranked[0]["score"], skipped_score)
@@ -553,7 +553,7 @@ class GemdropBrowserTests(unittest.TestCase):
 
     def test_find_strict_budget_type_and_empty_result(self):
         self.choose("find")
-        self.submit_find("送姐姐的生日礼物，预算5000元，简约耳饰")
+        self.submit_find("送朋友的生日礼物，预算50美元，简约耳饰")
         self.visible_page("terminal")
         products = self.page.locator("#products article")
         self.assertGreater(products.count(), 0)
@@ -561,16 +561,44 @@ class GemdropBrowserTests(unittest.TestCase):
             self.assertEqual(card.get_attribute("data-category"), "earrings")
             price = card.get_attribute("data-price")
             assert price is not None
-            self.assertLessEqual(float(price), 5000)
+            self.assertLessEqual(float(price), 50)
         self.page.locator("#terminal-back").click()
         self.submit_find(budget="1", category="ring")
         self.visible_page("terminal")
         expect(self.page.locator("#product-empty")).to_be_visible()
         expect(self.page.locator("#reserve-product")).to_be_disabled()
 
+    def test_find_bracelet_with_usd_budget_and_stock_photo_disclosure(self):
+        self.choose("find")
+        self.submit_find("想要日常手链，预算$50")
+        self.visible_page("terminal")
+        expect(self.page.locator("#find-summary")).to_contain_text("手链")
+        expect(self.page.locator("#find-summary")).to_contain_text("$50")
+        cards = self.page.locator("#products article")
+        self.assertGreater(cards.count(), 0)
+        for card in cards.all():
+            self.assertEqual(card.get_attribute("data-category"), "bracelet")
+            price = card.get_attribute("data-price")
+            assert price is not None
+            self.assertLessEqual(float(price), 50)
+        expect(self.page.locator("#catalog-source")).to_contain_text("授权素材")
+        expect(self.page.locator("#catalog-source")).to_contain_text("不代表实际销售")
+
+    def test_questionnaire_budget_tiers_include_correct_boundaries(self):
+        self.choose("find")
+        tiers = self.page.evaluate("""() => Object.fromEntries(['low','mid','high'].map(budget => [
+          budget, rank({category:'unknown', style:'unknown', occasion:'unknown', metal:'unknown',
+                        outfit:'unknown', budget}).map(product => product.price)
+        ]))""")
+        self.assertIn(40, tiers["low"])
+        self.assertIn(70, tiers["mid"])
+        self.assertTrue(all(price <= 40 for price in tiers["low"]))
+        self.assertTrue(all(40 < price <= 70 for price in tiers["mid"]))
+        self.assertTrue(all(price > 70 for price in tiers["high"]))
+
     def test_find_rejects_currency_and_conflicting_inputs(self):
         self.choose("find")
-        for query in ("Gift for my sister, $50", "预算5000元，预算8000元", "预算五千元", "戒指和项链"):
+        for query in ("预算500元", "HK$50", "CNY 50", "€50", "GBP 50", "预算50美元，预算80美元", "预算五十美元", "戒指和项链"):
             with self.subTest(query=query):
                 self.submit_find(query)
                 self.visible_page("find")
@@ -699,9 +727,9 @@ class GemdropBrowserTests(unittest.TestCase):
             self.assertEqual(card.get_attribute("data-category"), "ring")
             price = card.get_attribute("data-price")
             assert price is not None
-            self.assertGreater(float(price), 10000)
+            self.assertGreater(float(price), 70)
         expect(self.page.locator("#find-summary")).to_contain_text("戒指")
-        expect(self.page.locator("#find-summary")).to_contain_text("10000元以上")
+        expect(self.page.locator("#find-summary")).to_contain_text("$70以上")
         expect(self.page.locator("#find-summary")).not_to_contain_text("耳饰")
 
     def test_invalid_photo_result_then_retry(self):
@@ -918,7 +946,7 @@ class GemdropBrowserTests(unittest.TestCase):
         expect(self.page.locator("#reservation-progress")).to_contain_text("4 / 2", timeout=7000)
         for selector in ("#reserve-product", "#invite-friends", "#price-tiers", "#reservation-progress", "#supplier-deadline"):
             expect(self.page.locator(selector)).to_be_hidden()
-        expect(self.page.locator("#products article").first.locator(".product-bottom strong")).to_have_text("¥3,680")
+        expect(self.page.locator("#products article").first.locator(".product-bottom strong")).to_have_text("$28")
         self.assertNotRegex(self.page.locator('[data-page="recommendations"]').inner_text(), r"预订|邀请|整箱|箱规|共享")
         self.page.locator('a[href="#gemid"]:visible').first.click()
         expect(self.page.locator(".client-reservations")).to_be_hidden()

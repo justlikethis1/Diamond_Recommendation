@@ -48,6 +48,13 @@ class CommerceTests(unittest.TestCase):
         dashboard = self.client.get("/api/commerce/dashboard", base_url=URL).json
         self.assertTrue(all(item["want_rate"] is None for item in dashboard["products"]))
 
+    def test_fashion_catalogue_uses_usd_sample_prices_and_includes_bracelets(self):
+        products = self.state()["products"]
+        self.assertEqual(len(products), 9)
+        self.assertTrue(all(20 <= item["price"] <= 100 for item in products))
+        self.assertEqual({item["category"] for item in products}, {"ring", "necklace", "earrings", "bracelet"})
+        self.assertTrue(all(item["image"].startswith("/assets/jewelry/pexels-") for item in products))
+
     def test_origin_and_invalid_payload_rejected(self):
         response = self.client.post("/api/commerce/consent", json={"accepted": True}, base_url=URL)
         self.assertEqual(response.status_code, 403)
@@ -186,6 +193,19 @@ class CommerceTests(unittest.TestCase):
             self.assertEqual(self.ai("match", payload).status_code, 400)
             payload["answers"]["maxBudget"] = 10000
             payload["answers"]["category"] = "earrings"
+            self.assertEqual(self.ai("match", payload).status_code, 400)
+        model.assert_called_once()
+
+    @patch("app.deepseek_json")
+    def test_ai_match_accepts_bracelet_within_usd_budget(self, model):
+        self.post("consent", {"accepted": True})
+        bracelet = next(item for item in self.state()["products"] if item["category"] == "bracelet")
+        model.return_value = {"matches": [{"id": bracelet["id"], "reason": "符合手链类型与预算。"}]}
+        payload = {"ids": [bracelet["id"]], "answers": {
+            "category": "bracelet", "maxBudget": bracelet["price"], "style": "unknown", "occasion": "unknown"}}
+        with patch.dict("os.environ", {"DEEPSEEK_API_KEY": "test-key"}):
+            self.assertEqual(self.ai("match", payload).status_code, 200)
+            payload["answers"]["maxBudget"] = bracelet["price"] - 1
             self.assertEqual(self.ai("match", payload).status_code, 400)
         model.assert_called_once()
 

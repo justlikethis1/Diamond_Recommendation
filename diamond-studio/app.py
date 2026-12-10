@@ -22,7 +22,7 @@ MAX_RESPONSE_BYTES = 32 * 1024
 ANALYSIS_FIELDS = frozenset((*PHOTO_TYPES, "style", "design_scale", "ring_shape", "suggestion"))
 app = Flask(__name__, static_folder=None)
 app.config.update(MAX_CONTENT_LENGTH=25 * 1024 * 1024, LOCAL_PORT=5050,
-                  COMMERCE_DB=str(ROOT / "instance" / "gemdrop.sqlite3"))
+                  COMMERCE_DB=str(ROOT / "instance" / "gemdrop-fashion.sqlite3"))
 commerce.initialize(app.config["COMMERCE_DB"])
 
 
@@ -376,8 +376,8 @@ def ai_context(kind, payload):
         raise commerce.CommerceError("匹配条件格式无效，请重新提交 Find。")
     budget = answers["maxBudget"]
     if type(budget) is not int or not 1 <= budget <= 1000000:
-        raise commerce.CommerceError("预算必须是1–1,000,000元的整数。")
-    for field, values in {"category": ("ring", "necklace", "earrings", "unknown"),
+        raise commerce.CommerceError("预算必须是1–1,000,000美元的整数。")
+    for field, values in {"category": ("ring", "necklace", "earrings", "bracelet", "unknown"),
                           "style": ("minimal", "romantic", "bold", "unknown"),
                           "occasion": ("daily", "special", "social", "unknown")}.items():
         if answers[field] not in values:
@@ -411,7 +411,7 @@ def ai_analysis(kind):
                                    "reason": "根据所给预算、类型、风格与场合解释匹配。"}]},
         }
         instructions = {
-            "stock": "根据标明商品ID的图片给每件商品打可见视觉标签。完整覆盖所有ID且不重复。style=minimal/romantic/bold/unknown；metal=gold/rose/silver/unknown；texture=smooth/organic/geometric/unknown；occasion=daily/special/social/unknown。不清楚时unknown。不得鉴定钻石真伪、材质、价格或推断销量。summary最多80字。",
+            "stock": "根据标明商品ID的图片给每件商品打可见视觉标签。完整覆盖所有ID且不重复。style=minimal/romantic/bold/unknown；metal=gold/rose/silver/unknown；texture=smooth/organic/geometric/unknown；occasion=daily/special/social/unknown。不清楚时unknown。不得鉴定宝石真伪、材质、价格或推断销量。summary最多80字。",
             "profile": "根据匿名选择的标签权重与signal_count概括多元设计偏好。title最多24字，summary最多160字，evidence含1–5个实际存在的tag和最多60字reason。style为有正权重的minimal/romantic/bold之一，线索不足用unknown。禁止推断性别、人格、MBTI或身份；这是选择摘要，不是模型训练。",
             "match": "仅对输入的完整候选集合排序并解释；不得添加或删除ID。按用户预算、首饰类型、风格、场合及匿名偏好说明。每条reason最多90字。不修改价格或预算，不保证最佳购买时机、成团、付款或发货。",
         }

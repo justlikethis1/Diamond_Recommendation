@@ -50,7 +50,7 @@ h2{font:500 26px/1.4 var(--serif);margin-bottom:12px}
 .hero-index{font-size:9px;letter-spacing:1.1px;color:#7b8a6e;margin-top:22px}
 .hero-index span{display:inline-block;width:24px;height:1px;background:#94a085;vertical-align:middle;margin:0 8px}
 .hero-visual{position:relative;min-height:455px;overflow:hidden;background:#e8e6df}
-.hero-img{position:absolute;inset:0;background:linear-gradient(0deg,#283b3038,transparent 45%),url("/assets/jewelry/rose-halo-ring.webp") center/cover}
+.hero-img{position:absolute;inset:0;background:linear-gradient(0deg,#283b3038,transparent 45%),url("/assets/jewelry/pexels-14930282.webp") center/cover}
 .hero-sticker{position:absolute;right:25px;top:26px;width:105px;height:105px;background:#eff5c8;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;transform:rotate(12deg);color:#5e733b}
 .hero-sticker span{font-size:9px;letter-spacing:1px}
 .hero-sticker b{font:italic 32px Georgia,serif}

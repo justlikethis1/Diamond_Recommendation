@@ -2,7 +2,7 @@ const pages = ["home", "choice", "discover", "find", "recommendations", "termina
 const consent = document.querySelector("#privacy-consent");
 const reservationDemoEnabled = document.body.dataset.reservations === "visible";
 const styles = { minimal: "简约", romantic: "浪漫", bold: "个性", unknown: "尚未分类" };
-const categories = { ring: "戒指", necklace: "项链", earrings: "耳饰", unknown: "类型不限" };
+const categories = { ring: "戒指", necklace: "项链", earrings: "耳饰", bracelet: "手链", unknown: "类型不限" };
 const occasions = { daily: "日常通勤", special: "纪念时刻", social: "聚会出游", unknown: "场合不限" };
 const metals = { gold: "暖金色", rose: "玫瑰金", silver: "银白色", unknown: "金属色不限" };
 const textures = { smooth: "光洁", organic: "有机曲线", geometric: "几何线条", unknown: "线索不足" };
@@ -31,7 +31,7 @@ const photos = {};
 const deckIndex = { preferences: 0, lifestyle: 0 };
 
 function notify(message) { document.querySelector("#system-notice").textContent = message; }
-function money(value) { return `¥${Number(value).toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`; }
+function money(value) { return `$${Number(value).toLocaleString("en-US", { maximumFractionDigits: 2 })}`; }
 function displayPrice(product) { return reservationDemoEnabled ? product.current_price : product.price; }
 function sourceLabel() { return reservationDemoEnabled ? "样例商品 / 样例条款" : "设计示意"; }
 async function api(url, payload, timeoutMs = 12000) {
@@ -276,7 +276,7 @@ function updateProductControls() {
     const card = cards[index]; card.querySelector(".product-bottom strong").textContent = money(displayPrice(product));
     document.querySelector("#catalog-source").textContent = reservationDemoEnabled
       ? `${sourceLabel(product)}。当前价格按人数暂定，可随取消回升；未付款、未锁价、未发货。`
-      : "商品图片与价格为设计示意，仅供搭配参考。";
+      : "图片为授权素材，商品与美元价格均为演示示意，不代表实际销售或真实材质。";
   }
   exposureObserver.disconnect();
   if (cards[index] && ["recommendations", "terminal"].includes(currentPage)) exposureObserver.observe(cards[index]);
@@ -344,7 +344,7 @@ function rank(answers, vision = null) {
   const style = answers.style !== "unknown" ? answers.style : answers.outfit || "unknown";
   return state.products.filter((product) => (answers.category === "unknown" || product.category === answers.category) &&
     (answers.maxBudget === undefined || product.price <= answers.maxBudget) &&
-    (answers.budget === undefined || answers.budget === "unknown" || (answers.budget === "low" ? product.price <= 5000 : answers.budget === "mid" ? product.price > 5000 && product.price <= 10000 : product.price > 10000)))
+    (answers.budget === undefined || answers.budget === "unknown" || (answers.budget === "low" ? product.price <= 40 : answers.budget === "mid" ? product.price > 40 && product.price <= 70 : product.price > 70)))
     .map((product, order) => {
       let score = 0; const reasons = [];
       if (answers.category !== "unknown") reasons.push(`所选${categories[answers.category]}`);
@@ -368,18 +368,18 @@ function rank(answers, vision = null) {
 function parseFind() {
   const answers = { ...Object.fromEntries(new FormData(document.querySelector("#find-form"))), metal: "unknown", outfit: "unknown" };
   const query = document.querySelector("#find-query").value.trim();
-  if (/\$|美元|港币|\b(?:usd|hkd)\b/i.test(query)) throw new Error("当前库存只接受人民币预算，不自动换算 HK$ 或美元。");
+  if (/人民币|港币|港元|欧元|英镑|日元|HK\s*\$|[¥￥€£₹]|(?<!美)元|\b(?:cny|rmb|hkd|eur|gbp|jpy)\b/i.test(query)) throw new Error("当前库存只接受美元预算，不自动换算其他货币。");
   const budgetQuery = query.replace(/\d{1,3}(?:,\d{3})+(?!\d)/g, (number) => number.replaceAll(",", ""));
-  const matches = [...budgetQuery.matchAll(/(?:预算|上限|budget)\s*[:：]?\s*[¥￥]?\s*([+-]?\d+(?:\.\d+)?)\s*(万|千)?(?![\d.a-z+-]|\s*[万千])/gi),
-    ...budgetQuery.matchAll(/[¥￥]\s*([+-]?\d+(?:\.\d+)?)\s*(万|千)?(?![\d.a-z+-]|\s*[万千])/gi),
-    ...budgetQuery.matchAll(/(?<![\d.a-z+-])([+-]?\d+(?:\.\d+)?)\s*(万|千)?\s*元/gi)];
-  const budgets = new Set(matches.map((match) => Number(match[1]) * (match[2] === "万" ? 10000 : match[2] === "千" ? 1000 : 1)));
+  const matches = [...budgetQuery.matchAll(/(?:预算|上限|budget)\s*[:：]?\s*(?:USD\s*|\$\s*)?([+-]?\d+(?:\.\d+)?)(?![\d.,a-z+-]|\s*[万千])/gi),
+    ...budgetQuery.matchAll(/(?:\$|\bUSD)\s*([+-]?\d+(?:\.\d+)?)(?![\d.,a-z+-]|\s*[万千])/gi),
+    ...budgetQuery.matchAll(/(?<![\d.,a-z+-])([+-]?\d+(?:\.\d+)?)(?![\d.,a-z+-])\s*(?:美元|\bUSD\b)/gi)];
+  const budgets = new Set(matches.map((match) => Number(match[1])));
   if (budgets.size > 1) throw new Error("检测到不同预算，请只保留一个上限。");
-  if (!budgets.size && /预算|上限|budget|[¥￥]|元/i.test(query)) throw new Error("无法识别文本预算，请使用「预算5000元」或下方选项。");
+  if (!budgets.size && /预算|上限|budget|\$|美元|\busd/i.test(query)) throw new Error("无法识别文本预算，请使用「预算50美元」或下方选项。");
   answers.maxBudget = budgets.size ? [...budgets][0] : Number(answers.maxBudget);
-  if (!Number.isSafeInteger(answers.maxBudget) || answers.maxBudget < 1 || answers.maxBudget > 1000000) throw new Error("预算必须是 1–1,000,000 元的整数。");
+  if (!Number.isSafeInteger(answers.maxBudget) || answers.maxBudget < 1 || answers.maxBudget > 1000000) throw new Error("预算必须是 1–1,000,000 美元的整数。");
   for (const [field, patterns] of [
-    ["category", [["ring", /戒指|钻戒|\bring\b/i], ["necklace", /项链|吊坠|necklace/i], ["earrings", /耳饰|耳环|耳钉|earrings?/i]]],
+    ["category", [["ring", /戒指|钻戒|\brings?\b/i], ["necklace", /项链|吊坠|necklace/i], ["earrings", /耳饰|耳环|耳钉|earrings?/i], ["bracelet", /手链|手镯|bracelets?/i]]],
     ["style", [["minimal", /简约|极简|minimal/i], ["romantic", /浪漫|温柔|romantic/i], ["bold", /个性|醒目|\bbold\b/i]]],
     ["occasion", [["special", /生日|纪念|求婚|婚礼|birthday|anniversary/i], ["daily", /日常|通勤|daily/i], ["social", /聚会|出游|party/i]]]
   ]) {
@@ -416,7 +416,7 @@ async function refreshDashboard() {
 const questions = {
   preferences: [
     ["category", "想找哪种首饰？", categories], ["style", "喜欢哪种风格？", styles],
-    ["metal", "喜欢什么金属色？", metals], ["budget", "预算大概是？", { low: "5000元内", mid: "5000–10000元", high: "10000元以上", unknown: "预算不限" }]
+    ["metal", "喜欢什么金属色？", metals], ["budget", "预算大概是？", { low: "$40及以下", mid: "$40以上–$70", high: "$70以上", unknown: "预算不限" }]
   ],
   lifestyle: [
     ["energy", "休息日更喜欢？", { quiet: "独处充电", social: "朋友相聚", unknown: "不确定" }],
@@ -511,7 +511,7 @@ function startAnalysis(retry = false) {
 }
 function renderProfile(answers, vision) {
   const style = answers.style !== "unknown" ? answers.style : answers.outfit;
-  const budget = answers.budget === "unknown" ? "不限" : { low: "5000元内", mid: "5000–10000元", high: "10000元以上" }[answers.budget];
+  const budget = answers.budget === "unknown" ? "不限" : { low: "$40及以下", mid: "$40以上–$70", high: "$70以上" }[answers.budget];
   if (mode === "find") document.querySelector("#find-summary").textContent =
     `问卷条件：${categories[answers.category]} · 预算${budget}（示意价格） · ${styles[style]} · ${occasions[answers.occasion]}。`;
   document.querySelector("#profile-title").textContent = style === "unknown" ? "自由探索中" : `${styles[style]}设计偏好`;

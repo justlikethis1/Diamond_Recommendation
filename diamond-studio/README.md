@@ -1,6 +1,6 @@
 # GEMDROP · Discover / Find
 
-一个可在本机完整展示的钻石首饰 demo，使用 Flask、SQLite、Pillow 和原生 HTML / CSS / JavaScript。
+一个可在本机完整展示的平价时尚首饰 demo，使用 Flask、SQLite、Pillow 和原生 HTML / CSS / JavaScript。九款彩色石饰风格样例价格为 **20–100 美元**。
 
 **当前展示：商品主题 → Discover / Find → 设计偏好与搭配分析 → 聚合兴趣反馈。**
 
@@ -8,7 +8,7 @@
 
 首页只保留简短的个性化推荐同意文字与站内隐私说明；“会上传至大模型”的照片说明放在实际上传步骤，不向用户展示长篇开发说明。目录加载完成前禁用授权控件；勾选或取消勾选不会删除记录，只有点击「撤回授权并清除偏好」才执行撤回。
 
-无需大模型密钥也能完成上述流程。商品图片、价格、箱规和档位均为固定样例；曝光、喜欢、收藏和预订从零开始，由真实演示操作产生。不付款、不发货、不承诺成团或最佳购买时机。
+无需大模型密钥也能完成上述流程。商品图片是授权素材，名称、价格和标签为示意，并非实际可售商品；不鉴定图片中的宝石或金属材质。箱规和档位亦为固定样例；曝光、喜欢、收藏和预订由真实演示操作产生。不付款、不发货、不承诺成团或最佳购买时机。
 
 **阅读导航：** [启动](#启动) · [展示步骤](#3-分钟展示流程) · [Find 输入](#find-输入规则) · [项目结构](#项目结构) · [隐私](#隐私与数据生命周期) · [排错](#常见问题) · [测试](#测试)
 
@@ -16,7 +16,7 @@
 
 | 部分 | 当前可展示的内容 |
 | --- | --- |
-| 商品与主题 | 九款固定钻石首饰样例，按主风格分成三个 Drop；无商品导入 |
+| 商品与主题 | 九款固定彩色时尚首饰样例（戒指、项链、耳饰、手链），按主风格分成三个 Drop；无商品导入 |
 | Discover | 浏览、喜欢、跳过、收藏与多元设计偏好；不是人格或 MBTI 测评 |
 | Find | 类型与预算硬筛选，风格、场合及已有偏好参与排序，最多展示三款 |
 | 照片与问卷 | 可跳过照片，用八题问卷完成搭配报告；照片分析需要可选 API |
@@ -39,7 +39,7 @@
 
 1. 首页进入「供应商工作台」。如需从零演示，先点击「重置演示计数」；它会清空所有会话的兴趣与保留预订，不删除目录或撤回授权。九款全选，点击「查看主题分组」，展示三个 Drop 与 JSON。
 2. 回首页确认偏好使用，进入 **Discover**，探索任一 Drop，滑动或点击喜欢、收藏；打开「我的设计偏好」，展示更新后的 GEM ID。
-3. 切换 **Find**，输入 `送姐姐的生日礼物，预算5000元，简约耳饰`，展示预算内候选与筛选依据。可选展开大模型搭配分析。
+3. 切换 **Find**，输入 `送朋友的生日礼物，预算50美元，简约耳饰`，展示预算内候选与筛选依据。可选展开大模型搭配分析。
 4. 可选进入照片与问卷步骤；照片可以跳过，完成问卷后展示搭配报告。
 5. 供应商看板查看聚合曝光、喜欢、想要率与收藏。展示结束可点击「重置演示计数」，清空演示数据。
 
@@ -65,12 +65,12 @@ Find 是有限关键词解析，不是任意自然语言理解。推荐使用下
 
 | 输入 | 支持的格式或关键词 |
 | --- | --- |
-| 预算 | `预算5000元`、`上限5000`、`budget 5000`、`￥5000`、`0.5万元`、`5千元`；金额最终须为1–1,000,000元的整数 |
-| 类型 | 戒指 / 钻戒 / `ring`，项链 / 吊坠 / `necklace`，耳饰 / 耳环 / 耳钉 / `earring(s)` |
+| 预算 | `预算50美元`、`预算$50`、`上限50`、`budget 50`、`USD 50`、`$50`、`50美元`；金额最终须为1–1,000,000美元的整数 |
+| 类型 | 戒指 / `ring`，项链 / 吊坠 / `necklace`，耳饰 / 耳环 / 耳钉 / `earring(s)`，手链 / 手镯 / `bracelet(s)` |
 | 风格 | 简约 / 极简 / `minimal`，浪漫 / 温柔 / `romantic`，个性 / 醒目 / `bold` |
 | 场合 | 生日 / 纪念 / 求婚 / 婚礼 / `birthday` / `anniversary`，日常 / 通勤 / `daily`，聚会 / 出游 / `party` |
 
-不支持外币换算、中文数字预算、预算区间、否定条件或复杂组合语义。多个不同预算、冲突类型和不完整数字会明确报错；复杂需求请清空文本，使用选项。没有合格候选时显示空态，不拿超预算商品兜底。
+不支持其他货币换算、中文数字预算、预算区间、否定条件或复杂组合语义。人民币、港币、多个不同预算、冲突类型和不完整数字会明确报错；复杂需求请清空文本，使用选项。没有合格候选时显示空态，不拿超预算商品兜底。问卷预算档位为 $40 及以下、$40 以上至 $70、$70 以上。
 
 ## 项目结构
 
@@ -83,11 +83,27 @@ Find 是有限关键词解析，不是任意自然语言理解。推荐使用下
 | [app.js](app.js) | 原生 JavaScript 路由、交互、同步、照片任务与 AI 缓存 |
 | [assets/jewelry/](assets/jewelry/) | 本地样例商品图片，不依赖外部图片服务 |
 | [.env.example](.env.example) / [.gitignore](.gitignore) | 空密钥模板与敏感数据、缓存忽略规则 |
-| `instance\gemdrop.sqlite3` | 首次运行创建的本机数据库，不提交 |
+| `instance\gemdrop-fashion.sqlite3` | 新款演示的本机数据库，不提交；旧 `gemdrop.sqlite3` 单独保留 |
 | [test_app.py](test_app.py) / [test_commerce.py](test_commerce.py) / [test_browser.py](test_browser.py) | 照片接口、共享数据 / AI、浏览器回归测试 |
 | [TEST_REPORT.md](TEST_REPORT.md) | 实际验证范围与结果 |
 
 基础数据流：样例目录 → SQLite → Discover / Find → 实际兴趣事件 → 个人偏好与供应商聚合。可选 AI 只提供单独的分析参考，不取代基本筛选。
+
+## 图片来源
+
+以下为 [Pexels 免费素材许可](https://www.pexels.com/license/)下的示意照片，已压缩到本地；图片用于展示视觉风格，不是商品货源、实际库存或价格证明。请勿据图片宣称材质、宝石种类或购买渠道。
+
+| 样例 | 素材来源 |
+| --- | --- |
+| 彩线戒指 | [Colorful Stackable Rings](https://www.pexels.com/photo/colorful-stackable-rings-in-studio-setting-29967978/) |
+| 蓝调戒指 | [Rings with Gemstones](https://www.pexels.com/photo/rings-with-gemstones-14930282/) |
+| 趣色戒指 | [Colorful Gemstone Rings](https://www.pexels.com/photo/colorful-gemstone-rings-on-hand-with-gold-bracelet-32382386/) |
+| 森绿戒指 | [Silver Ring with Green Gemstone](https://www.pexels.com/photo/elegant-silver-ring-with-green-gemstone-32786083/) |
+| 甜色项链 | [Gemstone and Pearl Pendant](https://www.pexels.com/photo/elegant-gemstone-and-pearl-pendant-jewelry-34444134/) |
+| 彩点耳饰 | [Gold Hoop Earrings](https://www.pexels.com/photo/elegant-gold-hoop-earrings-with-colorful-gemstones-38940741/) |
+| 海色手链 | [Blue Green and Silver Beaded Bracelet](https://www.pexels.com/photo/blue-green-and-silver-beaded-bracelet-10029919/) |
+| 夜光项链 | [Silver Pendant with Colorful Gemstones](https://www.pexels.com/photo/elegant-silver-pendant-with-colorful-gemstones-39326362/) |
+| 花漾耳饰 | [Earrings with Colorful Details](https://www.pexels.com/photo/close-up-of-a-pair-of-earrings-with-colorful-details-and-pearls-22821354/) |
 
 原始 [jewelry-recommendation-ai](https://github.com/ibtisam-12/jewelry-recommendation-ai) 下载内容与本 demo 分开保留。网页核心**没有加载其 `.pkl` 模型或个人照片训练集**，没有训练专属模型；不要把当前规则推荐描述为原模型已经完成的推理效果。
 
@@ -129,7 +145,7 @@ python app.py
 
 不要直接双击 HTML、使用 Live Server 或换一个端口打开前端：页面 API 由同一个 Flask 服务提供，写请求需要匹配本机地址与 Origin。
 
-SQLite 自动创建于 `instance\gemdrop.sqlite3`。`.gitignore` 忽略 `instance`、`.env` 和缓存；不要提交数据库、上传照片或密钥。
+SQLite 自动创建于 `instance\gemdrop-fashion.sqlite3`。旧钻石 demo 的 `instance\gemdrop.sqlite3` 保留但不自动迁移，防止把旧商品兴趣误算到新商品；新演示的授权和计数从头开始。`.gitignore` 忽略 `instance`、`.env` 和缓存；不要提交数据库、上传照片或密钥。
 
 ### 可选大模型配置（维护者）
 
@@ -270,4 +286,4 @@ python -m unittest test_app test_commerce test_browser -q
 
 浏览器测试自动启动随机本机端口与临时 SQLite，不占用5050、不修改展示数据。所有大模型请求使用 mock；不读取实际密钥、不上传真实照片或验证真实接口效果。
 
-目前 **74 项通过**：21项照片接口、14项共享数据与三处 AI、39项浏览器使用测试。验证授权勾选不误撤回、加载与异步请求竞争、旧分析隔离、重复兴趣操作、负向反馈展示与排序、照片完成后返回报告入口恢复、不完整预算拒绝、AI 不变序更新保持已完成操作与曝光计数、过期理由与标签即时清理、照片读取已保存授权、问卷条件与推荐展示一致、默认隐藏全部预订入口、旧邀请链接不激活该流程、固定价格，以及路由、接口失败与320 / 390 / 768px布局。保留的预订回归用例仅在测试 HTML 中开启该功能，不改变当前页面的隐藏状态。范围与限制（包括独立 Pylance 检查的既有类型提示）见 [测试报告](TEST_REPORT.md)。
+目前 **78 项通过**：21项照片接口、16项共享数据与三处 AI、41项浏览器使用测试。验证美元预算解析与分档边界、20–100 美元样例、手链匹配、授权勾选不误撤回、加载与异步请求竞争、旧分析隔离、重复兴趣操作、负向反馈展示与排序、照片完成后返回报告入口恢复、不完整预算拒绝、AI 不变序更新保持已完成操作与曝光计数、过期理由与标签即时清理、问卷条件与推荐展示一致、默认隐藏全部预订入口、旧邀请链接不激活该流程、固定价格，以及路由、接口失败与320 / 390 / 768px布局。保留的预订回归用例仅在测试 HTML 中开启该功能，不改变当前页面的隐藏状态。范围与限制（包括独立 Pylance 检查的既有类型提示）见 [测试报告](TEST_REPORT.md)。
