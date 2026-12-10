@@ -2,7 +2,7 @@ const pages = ["home", "choice", "discover", "find", "recommendations", "termina
 const consent = document.querySelector("#privacy-consent");
 const reservationDemoEnabled = document.body.dataset.reservations === "visible";
 const styles = { minimal: "Minimal", romantic: "Romantic", bold: "Bold", unknown: "Not set" };
-const categories = { ring: "Ring", necklace: "Necklace", earrings: "Earrings", unknown: "Any type" };
+const categories = { ring: "Ring", necklace: "Necklace", earrings: "Earrings", bracelet: "Bracelet", unknown: "Any type" };
 const occasions = { daily: "Everyday", special: "Milestone", social: "Party", unknown: "Any occasion" };
 const metals = { gold: "Warm gold", rose: "Rose gold", silver: "Silver", unknown: "Any metal colour" };
 const textures = { smooth: "Smooth", organic: "Organic curves", geometric: "Geometric lines", unknown: "Not enough clues" };
@@ -31,7 +31,7 @@ const photos = {};
 const deckIndex = { preferences: 0, lifestyle: 0 };
 
 function notify(message) { document.querySelector("#system-notice").textContent = message; }
-function money(value) { return `¥${Number(value).toLocaleString("zh-CN", { maximumFractionDigits: 2 })}`; }
+function money(value) { return `$${Number(value).toLocaleString("en-US", { maximumFractionDigits: 2 })}`; }
 function displayPrice(product) { return reservationDemoEnabled ? product.current_price : product.price; }
 function sourceLabel() { return reservationDemoEnabled ? "Sample product / sample terms" : "Design mock-up"; }
 async function api(url, payload, timeoutMs = 12000) {
@@ -276,7 +276,7 @@ function updateProductControls() {
     const card = cards[index]; card.querySelector(".product-bottom strong").textContent = money(displayPrice(product));
     document.querySelector("#catalog-source").textContent = reservationDemoEnabled
       ? `${sourceLabel(product)}. The price is provisional and follows the number of people; it can rise again if someone cancels. No payment, no locked price, no shipping.`
-      : "Product images and prices are design samples, for styling reference only.";
+      : "Images are licensed stock. Products and USD prices are demo samples. They do not show a real sale or the real material.";
   }
   exposureObserver.disconnect();
   if (cards[index] && ["recommendations", "terminal"].includes(currentPage)) exposureObserver.observe(cards[index]);
@@ -342,9 +342,10 @@ async function interest(kind, advance = true, dragX = 0) {
 }
 function rank(answers, vision = null) {
   const style = answers.style !== "unknown" ? answers.style : answers.outfit || "unknown";
+  const budgetLimit = { low: 40, mid: 70, high: 100 }[answers.budget];
   return state.products.filter((product) => (answers.category === "unknown" || product.category === answers.category) &&
     (answers.maxBudget === undefined || product.price <= answers.maxBudget) &&
-    (answers.budget === undefined || answers.budget === "unknown" || (answers.budget === "low" ? product.price <= 5000 : answers.budget === "mid" ? product.price > 5000 && product.price <= 10000 : product.price > 10000)))
+    (budgetLimit === undefined || product.price <= budgetLimit))
     .map((product, order) => {
       let score = 0; const reasons = [];
       if (answers.category !== "unknown") reasons.push(`Chosen type: ${categories[answers.category]}`);
@@ -354,12 +355,12 @@ function rank(answers, vision = null) {
       if (product.metals.includes(answers.metal) && answers.metal !== "unknown") { score += 4; reasons.push(`Matches ${metals[answers.metal]}`); }
       const productFeatures = features(product);
       const preferences = productFeatures.filter((key) => state.taste.weights[key] > 0);
-      score += productFeatures.reduce((sum, key) => sum + Math.max(-3, Math.min(3, state.taste.weights[key] || 0)), 0);
+      score += productFeatures.reduce((sum, key) => sum + Math.max(-1, Math.min(1, state.taste.weights[key] || 0)), 0) / productFeatures.length / 4;
       if (preferences.length) reasons.push(`You often pick ${preferences.slice(0, 3).map(featureLabel).join(", ")}`);
       if (vision) {
-        if (vision.style !== "unknown" && product.styles.includes(vision.style)) { score += 1; reasons.push("Matches the style seen in the photo"); }
-        if (vision.design_scale !== "unknown" && product.scales.includes(vision.design_scale)) { score += 2; reasons.push("Matches the styling scale in the photo"); }
-        if (vision.ring_shape !== "unknown" && product.shapes?.includes(vision.ring_shape)) { score += 3; reasons.push("Matches the hand shape in the photo"); }
+        if (vision.style !== "unknown" && product.styles.includes(vision.style)) { score += 1 / 12; reasons.push("Matches the confirmed photo style clue"); }
+        if (vision.design_scale !== "unknown" && product.scales.includes(vision.design_scale)) { score += 1 / 12; reasons.push("Matches the confirmed styling scale"); }
+        if (vision.ring_shape !== "unknown" && product.shapes?.includes(vision.ring_shape)) { score += 1 / 12; reasons.push("Matches the confirmed ring outline clue"); }
       }
       if (!reasons.length) reasons.push("Free browse of current stock");
       return { ...product, score, order, reasons };
@@ -368,18 +369,18 @@ function rank(answers, vision = null) {
 function parseFind() {
   const answers = { ...Object.fromEntries(new FormData(document.querySelector("#find-form"))), metal: "unknown", outfit: "unknown" };
   const query = document.querySelector("#find-query").value.trim();
-  if (/\$|美元|港币|\b(?:usd|hkd)\b/i.test(query)) throw new Error("Stock prices are in RMB only. We do not convert HK$ or USD.");
+  if (/人民币|港币|港元|欧元|英镑|日元|HK\s*\$|[¥￥€£₹]|(?<!美)元|\b(?:cny|rmb|hkd|eur|gbp|jpy)\b/i.test(query)) throw new Error("Stock prices are in USD only. We do not convert other currencies.");
   const budgetQuery = query.replace(/\d{1,3}(?:,\d{3})+(?!\d)/g, (number) => number.replaceAll(",", ""));
-  const matches = [...budgetQuery.matchAll(/(?:预算|上限|budget)\s*[:：]?\s*[¥￥]?\s*([+-]?\d+(?:\.\d+)?)\s*(万|千)?(?![\d.a-z+-]|\s*[万千])/gi),
-    ...budgetQuery.matchAll(/[¥￥]\s*([+-]?\d+(?:\.\d+)?)\s*(万|千)?(?![\d.a-z+-]|\s*[万千])/gi),
-    ...budgetQuery.matchAll(/(?<![\d.a-z+-])([+-]?\d+(?:\.\d+)?)\s*(万|千)?\s*元/gi)];
-  const budgets = new Set(matches.map((match) => Number(match[1]) * (match[2] === "万" ? 10000 : match[2] === "千" ? 1000 : 1)));
+  const matches = [...budgetQuery.matchAll(/(?:预算|上限|budget)\s*[:：]?\s*(?:USD\s*|\$\s*)?([+-]?\d+(?:\.\d+)?)(?![\d.,a-z+-]|\s*[万千])/gi),
+    ...budgetQuery.matchAll(/(?:\$|\bUSD)\s*([+-]?\d+(?:\.\d+)?)(?![\d.,a-z+-]|\s*[万千])/gi),
+    ...budgetQuery.matchAll(/(?<![\d.,a-z+-])([+-]?\d+(?:\.\d+)?)(?![\d.,a-z+-])\s*(?:美元|\bUSD\b)/gi)];
+  const budgets = new Set(matches.map((match) => Number(match[1])));
   if (budgets.size > 1) throw new Error("More than one budget found. Keep one cap.");
-  if (!budgets.size && /预算|上限|budget|[¥￥]|元/i.test(query)) throw new Error("Cannot read the budget. Use “budget 5000” or the fields below.");
+  if (!budgets.size && /预算|上限|budget|\$|美元|\busd/i.test(query)) throw new Error("Cannot read the budget. Use “budget 50” or the fields below.");
   answers.maxBudget = budgets.size ? [...budgets][0] : Number(answers.maxBudget);
-  if (!Number.isSafeInteger(answers.maxBudget) || answers.maxBudget < 1 || answers.maxBudget > 1000000) throw new Error("Budget must be a whole number from 1 to 1,000,000.");
+  if (!Number.isSafeInteger(answers.maxBudget) || answers.maxBudget < 1 || answers.maxBudget > 1000000) throw new Error("Budget must be a whole number from 1 to 1,000,000 USD.");
   for (const [field, patterns] of [
-    ["category", [["ring", /戒指|钻戒|\bring\b/i], ["necklace", /项链|吊坠|necklace/i], ["earrings", /耳饰|耳环|耳钉|earrings?/i]]],
+    ["category", [["ring", /戒指|钻戒|\brings?\b/i], ["necklace", /项链|吊坠|necklace/i], ["earrings", /耳饰|耳环|耳钉|earrings?/i], ["bracelet", /手链|手镯|bracelets?/i]]],
     ["style", [["minimal", /简约|极简|minimal/i], ["romantic", /浪漫|温柔|romantic/i], ["bold", /个性|醒目|\bbold\b/i]]],
     ["occasion", [["special", /生日|纪念|求婚|婚礼|birthday|anniversary/i], ["daily", /日常|通勤|daily/i], ["social", /聚会|出游|party/i]]]
   ]) {
@@ -416,7 +417,7 @@ async function refreshDashboard() {
 const questions = {
   preferences: [
     ["category", "Which jewellery type?", categories], ["style", "Which style do you like?", styles],
-    ["metal", "Which metal colour?", metals], ["budget", "Rough budget?", { low: "Under 5000", mid: "5000–10000", high: "Over 10000", unknown: "No limit" }]
+    ["metal", "Which metal colour?", metals], ["budget", "Highest budget?", { low: "$40", mid: "$70", high: "$100", unknown: "No limit" }]
   ],
   lifestyle: [
     ["energy", "On a day off, you prefer?", { quiet: "Time alone", social: "Time with friends", unknown: "Not sure" }],
@@ -450,7 +451,18 @@ function updateDeck(page) {
 }
 function cancelAnalysis() {
   if (analysis?.status === "pending") analysis.controller.abort();
+  document.querySelector("#photo-confirm").checked = false;
+  document.querySelector("#photo-choice").hidden = true;
   analysis = null; updateAnalysisStatus();
+}
+function showPhotoChoice(vision) {
+  const labels = [];
+  if (vision.style !== "unknown") labels.push(`穿搭风格：${styles[vision.style]}`);
+  if (vision.design_scale !== "unknown") labels.push(`设计分量：${{ delicate: "轻巧", balanced: "适中", statement: "醒目" }[vision.design_scale]}`);
+  if (vision.ring_shape !== "unknown") labels.push(`戒指轮廓：${{ round: "圆形", elongated: "纵向", geometric: "几何" }[vision.ring_shape]}`);
+  document.querySelector("#photo-confirm").checked = false;
+  document.querySelector("#photo-choice").hidden = !labels.length;
+  document.querySelector("#photo-clues").textContent = labels.join(" · ");
 }
 function exactObject(value, fields) {
   return value && typeof value === "object" && !Array.isArray(value) &&
@@ -511,14 +523,14 @@ function startAnalysis(retry = false) {
 }
 function renderProfile(answers, vision) {
   const style = answers.style !== "unknown" ? answers.style : answers.outfit;
-  const budget = answers.budget === "unknown" ? "No limit" : { low: "Under 5000", mid: "5000–10000", high: "Over 10000" }[answers.budget];
+  const budget = answers.budget === "unknown" ? "No limit" : { low: "≤ $40", mid: "≤ $70", high: "≤ $100" }[answers.budget];
   if (mode === "find") document.querySelector("#find-summary").textContent =
     `Brief: ${categories[answers.category]} · budget ${budget} (sample price) · ${styles[style]} · ${occasions[answers.occasion]}.`;
   document.querySelector("#profile-title").textContent = style === "unknown" ? "Still exploring freely" : `${styles[style]} taste`;
   document.querySelector("#profile-description").textContent = `You chose ${categories[answers.category]}. You prefer ${styles[style]} style and ${metals[answers.metal]}. These are your answers, not a claim about your personality.`;
   document.querySelector("#profile-rhythm").textContent = `${answers.energy === "quiet" ? "You chose time alone." : answers.energy === "social" ? "You chose time with friends." : "Your pace can stay open."} ${answers.pace === "planned" ? "You tend to plan ahead." : answers.pace === "spontaneous" ? "You tend to go with the moment." : "You plan as the day needs."} `;
   document.querySelector("#profile-inspiration").textContent = `Occasions: ${occasions[answers.occasion]}. Delicate designs move easily; bolder designs lead a look. The choice stays yours.`;
-  const rows = [["Occasion", occasions[answers.occasion]], ["Budget band", budget]];
+  const rows = [["Occasion", occasions[answers.occasion]], ["Budget cap", budget]];
   for (const kind of ["hand", "face", "body"]) rows.push([{ hand: "Hand", face: "Face", body: "Full body" }[kind], vision?.observations[kind] || (photos[kind] ? !analysis ? "Answers only, photo clues not used" : analysis.status === "error" ? "Analysis failed. Retry or use answers only" : "Analysing, please wait" : "Not uploaded")]);
   rows.push(["Style check", !vision ? "No photo style clue yet" : vision.style === "unknown" || style === "unknown" ? "Not enough clues to judge" : vision.style === style ? "Answers and visible style agree" : "They differ; answers lead the style match"]);
   rows.push(["Styling idea", vision?.suggestion || "Photos are a reference only. No photo clues are used until analysis is done"]);
@@ -531,9 +543,14 @@ async function finishProfile(task, snapshot) {
   if (analysis !== task || profile !== snapshot || revision !== snapshot.revision) return;
   renderProfile(snapshot.answers, task.result);
   if (task.status === "ready") {
-    renderSelection(rank(snapshot.answers, task.result).slice(0, 3)); reportReady = true;
+    showPhotoChoice(task.result);
+    renderSelection(rank(snapshot.answers).slice(0, 3)); reportReady = true;
   }
 }
+document.querySelector("#photo-confirm").addEventListener("change", (event) => {
+  if (!profile || analysis?.status !== "ready" || !reportReady) return;
+  renderSelection(rank(profile.answers, event.currentTarget.checked ? analysis.result : null).slice(0, 3));
+});
 document.querySelector("#start-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (consentUpdateInProgress) return;
@@ -658,7 +675,7 @@ function aiDescription(kind, analysis) {
     `${state.products.find((product) => product.id === item.id)?.name || item.id}\n${styles[item.style]} / ${metals[item.metal]} / ${textures[item.texture]} / ${occasions[item.occasion]}\n${item.summary}`).join("\n\n");
   if (kind === "profile") return `Model taste card · a summary of choices, not a personality test\n${analysis.title}\n${analysis.summary}\n` +
     analysis.evidence.map((item) => `${featureLabel(item.tag)}: ${item.reason}`).join("\n");
-  return "Model match note · type and budget are still filtered by rules\n" + analysis.matches.map((item) =>
+  return "Model match note · rules still set the order\n" + analysis.matches.map((item) =>
     `${state.products.find((product) => product.id === item.id)?.name || item.id}：${item.reason}`).join("\n\n");
 }
 function validAIResult(result, kind, snapshot) {
@@ -715,17 +732,18 @@ document.querySelectorAll("[data-ai]").forEach((button) => button.addEventListen
     if (generation !== aiGeneration || kind !== "stock" && !state?.consent) return;
     if (aiSnapshot(kind).key !== snapshot.key) { status.textContent = "Your choice changed. This result is not used; analyse again with the new filters."; return; }
     if (!validAIResult(result, kind, snapshot)) throw new Error("The model result has an invalid structure. Try again.");
+    if (kind === "match") {
+      result.analysis.matches = snapshot.payload.ids.map((id) => result.analysis.matches.find((item) => item.id === id));
+    }
     const description = aiDescription(kind, result.analysis);
     if (kind === "match") {
       const matches = result.analysis.matches;
       if (currentPage === "terminal") {
-        const items = matches.map((item) => {
-          const product = selected.find((candidate) => candidate.id === item.id);
+        const items = selected.map((product) => {
+          const item = matches.find((match) => match.id === product.id);
           return { ...product, reasons: [...product.reasons.filter((reason) => !reason.startsWith("Model note: ")), `Model note: ${item.reason}`] };
         });
-        if (items.every((item, position) => item.id === selected[position].id)) {
-          updateSelectionReasons(items);
-        } else renderSelection(items);
+        updateSelectionReasons(items);
       }
     }
     aiCache.set(cacheKey, result);
@@ -783,6 +801,8 @@ document.querySelector("#journey").addEventListener("change", () => { revision +
 document.querySelector("#journey").addEventListener("submit", (event) => {
   findContext = null;
   event.preventDefault(); const answers = Object.fromEntries(new FormData(event.currentTarget)); const task = startAnalysis();
+  document.querySelector("#photo-confirm").checked = false;
+  document.querySelector("#photo-choice").hidden = true;
   profile = { answers, revision }; recommendationEntry = "results"; reportReady = !task;
   renderProfile(answers, null); if (!task) renderSelection(rank(answers).slice(0, 3));
   location.hash = "results"; if (task) finishProfile(task, profile);

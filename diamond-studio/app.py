@@ -22,7 +22,7 @@ MAX_RESPONSE_BYTES = 32 * 1024
 ANALYSIS_FIELDS = frozenset((*PHOTO_TYPES, "style", "design_scale", "ring_shape", "suggestion"))
 app = Flask(__name__, static_folder=None)
 app.config.update(MAX_CONTENT_LENGTH=25 * 1024 * 1024, LOCAL_PORT=5050,
-                  COMMERCE_DB=str(ROOT / "instance" / "gemdrop.sqlite3"))
+                  COMMERCE_DB=str(ROOT / "instance" / "gemdrop-fashion.sqlite3"))
 commerce.initialize(app.config["COMMERCE_DB"])
 
 
@@ -376,8 +376,8 @@ def ai_context(kind, payload):
         raise commerce.CommerceError("The brief format is not valid. Send Find again.")
     budget = answers["maxBudget"]
     if type(budget) is not int or not 1 <= budget <= 1000000:
-        raise commerce.CommerceError("Budget must be a whole number from 1 to 1,000,000 RMB.")
-    for field, values in {"category": ("ring", "necklace", "earrings", "unknown"),
+        raise commerce.CommerceError("Budget must be a whole number from 1 to 1,000,000 USD.")
+    for field, values in {"category": ("ring", "necklace", "earrings", "bracelet", "unknown"),
                           "style": ("minimal", "romantic", "bold", "unknown"),
                           "occasion": ("daily", "special", "social", "unknown")}.items():
         if answers[field] not in values:
@@ -413,7 +413,7 @@ def ai_analysis(kind):
         instructions = {
             "stock": "Give each product a visible visual tag from the image with the marked product ID. Cover every ID once. style=minimal/romantic/bold/unknown; metal=gold/rose/silver/unknown; texture=smooth/organic/geometric/unknown; occasion=daily/special/social/unknown. Use unknown when unsure. Do not judge diamond authenticity, material or price, and do not predict sales. summary is at most 80 characters.",
             "profile": "Summarise the many-sided taste from the anonymous tag weights and signal_count. title is at most 24 characters, summary at most 160 characters, evidence has 1–5 real tags with a reason of at most 60 characters. style is one minimal/romantic/bold with a positive weight, or unknown when clues are thin. Do not infer gender, personality, MBTI or identity. This is a summary of choices, not model training.",
-            "match": "Rank and explain only the full candidate set you are given. Do not add or remove IDs. Explain from the user budget, jewellery type, style, occasion and anonymous taste. Each reason is at most 90 characters. Do not change prices or the budget, and do not promise the best time to buy, a full case, payment or shipping.",
+            "match": "Explain the full candidate set in the given input order. Do not add or remove IDs. Explain from the user budget, jewellery type, style, occasion and anonymous taste. Each reason is at most 90 characters. Do not change prices or the budget, and do not promise the best time to buy, a full case, payment or shipping.",
         }
         content = []
         if kind == "stock":
@@ -433,6 +433,9 @@ def ai_analysis(kind):
             "temperature": 0.2, "max_tokens": 2200 if kind == "stock" else 650,
         }, ensure_ascii=False).encode("utf-8")
         result = validate_ai_analysis(kind, deepseek_json(body, key), context)
+        if kind == "match":
+            by_id = {item["id"]: item for item in result["matches"]}
+            result["matches"] = [by_id[product["id"]] for product in context["products"]]
         return jsonify(schema_version=1, source="model", kind=kind, analysis=result)
     except commerce.CommerceError as exc:
         return jsonify(error=str(exc), code="INVALID_INPUT"), exc.status

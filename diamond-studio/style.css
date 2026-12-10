@@ -50,7 +50,7 @@ h2{font:500 26px/1.4 var(--serif);margin-bottom:12px}
 .hero-index{font-size:9px;letter-spacing:1.1px;color:#7b8a6e;margin-top:22px}
 .hero-index span{display:inline-block;width:24px;height:1px;background:#94a085;vertical-align:middle;margin:0 8px}
 .hero-visual{position:relative;min-height:455px;overflow:hidden;background:#e8e6df}
-.hero-img{position:absolute;inset:0;background:linear-gradient(0deg,#283b3038,transparent 45%),url("/assets/jewelry/rose-halo-ring.webp") center/cover}
+.hero-img{position:absolute;inset:0;background:linear-gradient(0deg,#283b3038,transparent 45%),url("/assets/jewelry/pexels-14930282.webp") center/cover}
 .hero-sticker{position:absolute;right:25px;top:26px;width:105px;height:105px;background:#eff5c8;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;transform:rotate(12deg);color:#5e733b}
 .hero-sticker span{font-size:9px;letter-spacing:1px}
 .hero-sticker b{font:italic 32px Georgia,serif}
@@ -214,6 +214,11 @@ legend span{font:10px var(--sans);color:#8da379;margin-right:10px}
 .photo-analysis-status button{border:0;background:none;border-bottom:1px solid currentColor;color:inherit;font-size:11px;flex-shrink:0}
 .photo-analysis-status[data-analysis-state="pending"] span:before{content:"";display:inline-block;width:9px;height:9px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;margin-right:9px;animation:analysis-spin .9s linear infinite}
 .photo-analysis-status[data-analysis-state="error"]{border-color:#ceaa87}
+.photo-choice{max-width:820px;margin:16px 0;padding:16px;border:1px solid var(--line);border-radius:8px;background:#eef4e5;font-size:12px}
+.photo-choice p{margin:0 0 10px}
+.photo-choice label{display:flex;align-items:start;gap:8px}
+.photo-choice input{accent-color:#637d4d;flex-shrink:0}
+.photo-choice small{display:block;margin-top:8px;color:var(--muted)}
 @keyframes analysis-spin{to{transform:rotate(360deg)}}
 .profile-one{max-width:820px}
 .profile-main{position:relative;overflow:hidden;background:#dfebd1;padding:26px 30px;border-radius:12px}
@@ -305,7 +310,7 @@ body[data-mode="find"] .journey-page{background:#172a1e}
 body[data-mode="find"] .photo-card,body[data-mode="find"] .question-card,body[data-mode="find"] .profile-main,body[data-mode="find"] .profile-details{background:#243b2c;border-color:#3c573f}
 body[data-mode="find"] .upload,body[data-mode="find"] .choices span{background-color:#192e22;color:#d4e2c8;border-color:#57715b}
 body[data-mode="find"] .choices input:checked+span{background:#a6be88;color:#1c3119}
-body[data-mode="find"] .photo-disclosure,body[data-mode="find"] .photo-analysis-status,body[data-mode="find"] .reservation-strip{background:#30482f;color:#d2e2bc}
+body[data-mode="find"] .photo-disclosure,body[data-mode="find"] .photo-analysis-status,body[data-mode="find"] .photo-choice,body[data-mode="find"] .reservation-strip{background:#30482f;color:#d2e2bc}
 body[data-mode="find"] .profile-main p,body[data-mode="find"] .profile-code,body[data-mode="find"] .profile-top,body[data-mode="find"] .profile-bottom{color:#c7d8b6}
 body[data-mode="find"] .product-grid article{background:#263d2e;border-color:#3f5943}
 body[data-mode="find"] .product-empty{background:#30482f}
