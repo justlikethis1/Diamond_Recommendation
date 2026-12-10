@@ -167,8 +167,8 @@ class GemdropBrowserTests(unittest.TestCase):
         self.assertEqual(posts, [])
         expect(self.page.locator("#privacy-consent")).to_be_checked()
         self.page.locator("#privacy-info").click()
-        expect(self.page.locator("#privacy-notice")).to_contain_text("上传至大模型")
-        expect(self.page.locator("#privacy-notice")).to_contain_text("保护你的隐私")
+        expect(self.page.locator("#privacy-notice")).to_contain_text("large language model")
+        expect(self.page.locator("#privacy-notice")).to_contain_text("We protect your privacy")
         self.assertNotRegex(self.page.locator("#privacy-notice").inner_text(), r"DeepSeek|OpenAI|DPSK")
         expect(self.page.locator("#privacy-consent")).to_be_checked()
         self.page.goto(self.url + "/#gemid")
@@ -936,8 +936,8 @@ class GemdropBrowserTests(unittest.TestCase):
 
     def test_invitation_link_activates_reservation_flow(self):
         self.page.goto(self.url + "/?item=design-1#home")
-        expect(self.page.locator("#invite-notice")).to_contain_text("朋友邀请你")
-        expect(self.page.locator("#start-button")).to_contain_text("查看朋友的邀请")
+        expect(self.page.locator("#invite-notice")).to_contain_text("A friend invited you")
+        expect(self.page.locator("#start-button")).to_contain_text("See the invite")
         self.choose("discover")
         self.visible_page("discover")
         expect(self.page.locator("#discover-drops")).to_be_visible()

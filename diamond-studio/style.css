@@ -37,9 +37,9 @@ h2{font:500 26px/1.4 var(--serif);margin-bottom:12px}
 .stage-narrow{max-width:700px}
 .stage-actions,.journey-actions{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:22px}
 .hero{display:grid;grid-template-columns:1.06fr 1fr;background:#e9eddf}
-.hero-copy{padding:48px 11% 50px;position:relative}
+.hero-copy{padding:56px 11%;position:relative;display:flex;flex-direction:column;justify-content:center}
 .hero h1{font-size:clamp(36px,4vw,57px);margin:18px 0}
-.hero-copy>p{color:var(--muted);font-size:14px;margin-bottom:20px}
+.hero-copy>p{color:var(--muted);font-size:14px;margin-bottom:20px;max-width:470px}
 .start-consent{display:flex;gap:9px;font-size:11px;line-height:1.8;color:#52654c;margin:0 0 18px;max-width:440px}
 .start-consent input{margin:5px 0 0;flex-shrink:0;accent-color:#647c4c}
 .privacy-link{padding:0;margin-left:6px;border:0;background:none;text-decoration:underline;color:inherit;font:inherit}

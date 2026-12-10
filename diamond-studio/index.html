@@ -4,37 +4,34 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#ffffff">
-  <title>GEMDROP · 让未被看见的设计被发现</title>
+  <title>GEMDROP · Good design, just unseen</title>
   <link rel="stylesheet" href="/style.css">
   <script defer src="/app.js"></script>
 </head>
 <body data-reservations="visible" data-look="leaf">
   <header class="header">
-    <a class="brand" href="#home" aria-label="GEMDROP 首页">gemdrop<span>✳</span></a>
-    <a class="header-center" href="#gemid">我的设计偏好 ↗</a>
-    <a id="switch-mode" class="switch-mode" href="#choice" hidden>切换体验 ↗</a>
-    <a class="header-right" href="#inventory">供应商工作台 ↗</a>
+    <a class="brand" href="#home" aria-label="GEMDROP home">gemdrop<span>✳</span></a>
+    <a class="header-center" href="#gemid">My taste profile ↗</a>
+    <a id="switch-mode" class="switch-mode" href="#choice" hidden>Switch mode ↗</a>
+    <a class="header-right" href="#inventory">Supplier dashboard ↗</a>
   </header>
-  <div id="system-notice" class="system-notice" role="status" aria-live="polite">正在加载商品目录…</div>
+  <div id="system-notice" class="system-notice" role="status" aria-live="polite">Loading the catalogue…</div>
   <main>
     <section class="page" data-page="home">
       <div class="hero">
         <div class="hero-copy">
-          <div class="eyebrow">EXPOSURE, NOT PREDICTION.</div>
-          <h1>不是没人喜欢，<br><em>只是还没被看见。</em></h1>
-          <p>随心发现喜欢的设计，或带着需求找到合适首饰。<br>让每一次选择，都更贴近你的风格。</p>
-          <p class="hero-unlock">看上同一款的人越多，价格越低，最低到样例批发价。预订免费，可随时取消。</p>
+          <div class="eyebrow">GEMDROP / FAST FASHION JEWELLERY</div>
+          <h1>Good design.<br><em>Just unseen.</em></h1>
+          <p>Unseen jewellery, one piece at a time. The more people want a design, the lower its price. Reserving is free, and you can cancel any time.</p>
           <p id="invite-notice" class="invite-notice" data-reservation-ui hidden></p>
           <form id="start-form">
-            <label class="start-consent"><input type="checkbox" id="privacy-consent" required disabled><span>我同意将浏览偏好用于个性化推荐。<button id="privacy-info" class="privacy-link" type="button" aria-controls="privacy-notice" aria-expanded="false">隐私说明</button></span></label>
-            <div id="privacy-notice" class="privacy-notice" hidden><strong>隐私与数据说明</strong><p>我们重视并保护你的隐私。浏览、喜欢与收藏用于个性化推荐；仅在你明确授权分析时，相关偏好或照片会上传至大模型。</p><p>我们不主动保存个人照片，供应商只查看匿名聚合结果。你可以随时撤回授权，清除本浏览器的偏好记录。撤回不会自动删除大模型服务已接收的数据。</p></div>
-            <div class="start-actions"><button class="button button-dark" type="submit" id="start-button" disabled>选择我的体验 <span>↗</span></button><button id="withdraw-consent" class="text-button" type="button" hidden>撤回授权并清除偏好</button></div>
+            <label class="start-consent"><input type="checkbox" id="privacy-consent" required disabled><span>I agree that my browsing taste is used for personalised recommendations. <button id="privacy-info" class="privacy-link" type="button" aria-controls="privacy-notice" aria-expanded="false">Privacy notice</button></span></label>
+            <div id="privacy-notice" class="privacy-notice" hidden><strong>Privacy and data</strong><p>We protect your privacy. Swipes, likes and saves are used for personalised recommendations. Your taste or photos go to a large language model only after you agree to an analysis.</p><p>We do not store your photos. Suppliers see anonymous totals only. You can withdraw consent and clear this browser's taste at any time. Withdrawal does not delete data that a model service already received.</p></div>
+            <div class="start-actions"><button class="button button-dark" type="submit" id="start-button" disabled>Choose my experience <span>↗</span></button><button id="withdraw-consent" class="text-button" type="button" hidden>Withdraw consent and clear taste</button></div>
           </form>
-          <div class="hero-index">YOU'RE THE BUYER <span></span> LOCAL WORKING PROTOTYPE</div>
         </div>
-        <div class="hero-visual"><div class="hero-img"></div><div class="hero-sticker"><span>WAITING TO BE</span><b>seen</b><span>BY YOU ✳</span></div><div class="hero-caption"><span>GOOD DESIGN.<br>WAITING FOR ITS PEOPLE.</span><span>✦</span></div></div>
+        <div class="hero-visual"><div class="hero-img"></div></div>
       </div>
-      <div class="ticker" aria-hidden="true"><span>DISCOVER</span><i>✳</i><span>FIND</span><i>✳</i><span>YOUR STYLE</span><i>✳</i><span>YOUR CHOICE</span></div>
     </section>
     <section class="page choice-page" data-page="choice" hidden>
       <div class="choice-inner"><div class="eyebrow">CHOOSE YOUR INTENT</div><h1>想逛逛，<em>还是想找到？</em></h1><p>两种体验，同一个库存。无需先完成问卷。</p>
@@ -95,6 +92,6 @@
     </form>
     <section class="page section-wrap" data-page="results" hidden><div class="section-heading"><div><div class="eyebrow">PERSONAL MATCH / YOUR REPORT</div><h1>一份清晰的<em>搭配线索。</em></h1><p>问卷偏好是主线；照片仅提供可见搭配参考，不是心理测评。</p></div><a class="text-button" href="#preferences">修改答案 ↗</a></div><article class="profile-main"><h2 id="profile-title"></h2><p id="profile-description"></p><p id="profile-rhythm"></p><p id="profile-inspiration"></p></article><details class="profile-details"><summary>问卷与照片对照 ＋</summary><div class="profile-details-content" id="profile-observations"></div></details><div class="photo-analysis-status" hidden><span role="status"></span><button class="retry-photo-analysis" type="button" hidden>重试分析</button></div><button id="questionnaire-only" class="text-button" type="button" hidden>不等待照片，仅使用问卷 ↗</button><div class="stage-actions"><a class="back-link" href="#lifestyle">← 修改答案</a><a id="results-next" class="button button-dark" href="#recommendations">查看匹配设计 →</a></div></section>
   </main>
-  <footer><div class="footer-inner"><a class="brand" href="#home">gemdrop<span>✳</span></a><p>UNSEEN STOCK. SHARED DEMAND.</p><span>本机原型 · 未收款、未发货</span></div><div class="footer-bottom"><span>GEMDROP / EXPOSURE, NOT PREDICTION</span><span>样例明确标注 · 无真实销售承诺</span></div></footer>
+  <footer><div class="footer-inner"><a class="brand" href="#home">gemdrop<span>✳</span></a><p>UNSEEN STOCK. SHARED DEMAND.</p><span>Local prototype · no payment, no shipping</span></div><div class="footer-bottom"><span>GEMDROP / EXPOSURE, NOT PREDICTION</span><span>Samples are labelled · no real sales promise</span></div></footer>
 </body>
 </html>

@@ -172,9 +172,9 @@ function applyState(next) {
   const hasInvitation = reservationDemoEnabled && new URL(location.href).searchParams.has("item");
   notice.hidden = !hasInvitation;
   if (hasInvitation) notice.textContent = invited
-    ? `朋友邀请你一起预订「${invited.name}」：当前 ${invited.quantity} / ${invited.case_size} 份，暂定 ${money(invited.current_price)}。确认说明后即可查看。`
-    : "邀请中的设计不存在，请核对链接；你仍可以正常浏览其他样例设计。";
-  document.querySelector("#start-button").innerHTML = invited ? "查看朋友的邀请 <span>↗</span>" : "选择我的体验 <span>↗</span>";
+    ? `A friend invited you to reserve “${invited.name}”: ${invited.quantity} / ${invited.case_size} now, ${money(invited.current_price)} for now. Agree below to see it.`
+    : "The design in this invite does not exist. Check the link. You can still browse the other samples.";
+  document.querySelector("#start-button").innerHTML = invited ? "See the invite <span>↗</span>" : "Choose my experience <span>↗</span>";
   renderGemId(); updateProductControls();
 }
 function updateConsentControls() {
@@ -221,7 +221,7 @@ function showPage() {
   const heading = document.querySelector(`[data-page="${page}"] h1`);
   if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
   window.scrollTo(0, 0);
-  document.title = `${{ home: "让好设计被看见", choice: "选择购物意图", discover: "Discover", find: "Find", inventory: "供应商工作台", gemid: "GEM ID", terminal: "匹配设计", recommendations: "主题设计", photos: "可选照片", preferences: "珠宝偏好", lifestyle: "生活场景", results: "匹配报告" }[page]} | GEMDROP`;
+  document.title = `${{     home: "Good design, just unseen", choice: "选择购物意图", discover: "Discover", find: "Find", inventory: "供应商工作台", gemid: "GEM ID", terminal: "匹配设计", recommendations: "主题设计", photos: "可选照片", preferences: "珠宝偏好", lifestyle: "生活场景", results: "匹配报告" }[page]} | GEMDROP`;
 }
 const exposureObserver = new IntersectionObserver((entries) => {
   if (entries.some((entry) => entry.isIntersecting && entry.target.dataset.stackPosition === "0")) ensureShown();
@@ -537,7 +537,7 @@ async function finishProfile(task, snapshot) {
 document.querySelector("#start-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (consentUpdateInProgress) return;
-  if (!consent.checked) { notify("请先阅读并同意隐私说明。"); return; }
+  if (!consent.checked) { notify("Read the privacy notice and agree first."); return; }
   consentUpdateInProgress = true; updateConsentControls();
   try {
     applyState(await api("/api/commerce/consent", { accepted: true })); notify("");
