@@ -126,17 +126,17 @@ function renderDrops(container, products, interactive) {
   }));
 }
 function renderInventory() {
-  document.querySelector("#inventory-count").textContent = `当前库存 / ${state.products.length} 款`;
+  document.querySelector("#inventory-count").textContent = `Current stock / ${state.products.length} items`;
   document.querySelector("#inventory-products").replaceChildren(...state.products.map((product) => {
     const item = document.createElement("label"); item.className = "inventory-item";
     item.innerHTML = '<input type="checkbox" checked><img><span></span><small></small>';
     item.querySelector("input").value = product.id;
     item.querySelector("img").src = product.image; item.querySelector("img").alt = product.name;
     item.querySelector("span").textContent = product.name;
-    item.querySelector("small").textContent = `${styles[product.styles[0]]} · 固定标签 · ${sourceLabel(product)}`;
+    item.querySelector("small").textContent = `${styles[product.styles[0]]} · fixed tags · ${sourceLabel(product)}`;
     return item;
   }));
-  document.querySelector("#inventory-source").textContent = "固定样例数据 · 计数从零开始";
+  document.querySelector("#inventory-source").textContent = "Fixed sample data · counts start at zero";
 }
 function applyState(next) {
   if (!next || !Array.isArray(next.products) || !Array.isArray(next.themes) || !next.taste ||
@@ -396,21 +396,21 @@ async function refreshDashboard() {
     const result = await api("/api/commerce/dashboard");
     if (requestVersion !== dashboardRequestVersion || actionVersion !== mutationVersion || pendingWrites) return;
     document.querySelector("#dashboard-totals").textContent = reservationDemoEnabled
-      ? `当前演示预订 ${result.reserved} 份 · 未收款、未确认销售`
-      : `曝光 ${result.products.reduce((sum, item) => sum + item.shown, 0)} 次 · 喜欢 ${result.products.reduce((sum, item) => sum + item.right, 0)} 次 · 收藏 ${result.products.reduce((sum, item) => sum + item.saved, 0)} 次`;
+      ? `${result.reserved} demo reservations · no payment, no confirmed sale`
+      : `Views ${result.products.reduce((sum, item) => sum + item.shown, 0)} · Likes ${result.products.reduce((sum, item) => sum + item.right, 0)} · Saves ${result.products.reduce((sum, item) => sum + item.saved, 0)}`;
     document.querySelector("#dashboard-rows").replaceChildren(...result.products.map((product) => {
       const row = document.createElement("tr"); row.dataset.productId = product.id;
-      const values = [product.name + "（样例）", product.shown, product.right,
+      const values = [product.name + " (sample)", product.shown, product.right,
         product.want_rate === null ? "—" : `${(product.want_rate * 100).toFixed(1)}%`, product.saved];
       if (reservationDemoEnabled) values.push(product.reserved,
-        `${product.reserved}/${product.case_size}${product.threshold_reached ? " · 至少一箱" : ""}`);
+        `${product.reserved}/${product.case_size}${product.threshold_reached ? " · at least one case" : ""}`);
       values.forEach((value) => { const cell = document.createElement("td"); cell.textContent = value; row.append(cell); });
       return row;
     }));
     document.querySelector("#dashboard-error").textContent = "";
   } catch (problem) {
     if (requestVersion === dashboardRequestVersion && actionVersion === mutationVersion && !pendingWrites)
-      document.querySelector("#dashboard-error").textContent = `同步失败：${problem.message}`;
+      document.querySelector("#dashboard-error").textContent = `Sync failed: ${problem.message}`;
     else console.warn("Discarded outdated dashboard error:", problem.message);
   }
 }
@@ -457,9 +457,9 @@ function cancelAnalysis() {
 }
 function showPhotoChoice(vision) {
   const labels = [];
-  if (vision.style !== "unknown") labels.push(`穿搭风格：${styles[vision.style]}`);
-  if (vision.design_scale !== "unknown") labels.push(`设计分量：${{ delicate: "轻巧", balanced: "适中", statement: "醒目" }[vision.design_scale]}`);
-  if (vision.ring_shape !== "unknown") labels.push(`戒指轮廓：${{ round: "圆形", elongated: "纵向", geometric: "几何" }[vision.ring_shape]}`);
+  if (vision.style !== "unknown") labels.push(`Style: ${styles[vision.style]}`);
+  if (vision.design_scale !== "unknown") labels.push(`Styling scale: ${{ delicate: "light", balanced: "medium", statement: "bold" }[vision.design_scale]}`);
+  if (vision.ring_shape !== "unknown") labels.push(`Ring outline: ${{ round: "round", elongated: "long", geometric: "geometric" }[vision.ring_shape]}`);
   document.querySelector("#photo-confirm").checked = false;
   document.querySelector("#photo-choice").hidden = !labels.length;
   document.querySelector("#photo-clues").textContent = labels.join(" · ");
@@ -758,7 +758,7 @@ document.querySelectorAll("[data-ai]").forEach((button) => button.addEventListen
 }));
 document.querySelector("#generate-drops").addEventListener("click", () => {
   const ids = [...document.querySelectorAll("#inventory-products input:checked")].map((input) => input.value);
-  if (!ids.length) { document.querySelector("#inventory-error").textContent = "请至少选择一款设计。"; return; }
+  if (!ids.length) { document.querySelector("#inventory-error").textContent = "Choose at least one design."; return; }
   const products = state.products.filter((product) => ids.includes(product.id));
   renderDrops(document.querySelector("#inventory-drops"), products, false);
   document.querySelector("#inventory-json").textContent = JSON.stringify({ schema_version: 1, source: "existing_tags_rule_grouping", inventory_count: products.length,
@@ -770,8 +770,8 @@ document.querySelector("#reset-demo").addEventListener("click", async (event) =>
   const button = event.currentTarget; button.disabled = true;
   try {
     applyState(await api("/api/commerce/reset", { confirm: true })); exposure = null;
-    await refreshDashboard(); notify("演示数据已重置。");
-  } catch (problem) { notify(`重置失败：${problem.message}`); }
+    await refreshDashboard(); notify("Demo data is reset.");
+  } catch (problem) { notify(`Reset failed: ${problem.message}`); }
   finally { button.disabled = false; }
 });
 document.querySelector("#photos-next").addEventListener("click", () => startAnalysis());
