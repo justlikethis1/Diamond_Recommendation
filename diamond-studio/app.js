@@ -288,7 +288,7 @@ function renderSelection(items) {
   document.querySelector("#reservation-feedback").textContent = "免费预订可取消；每个匿名浏览器每款一份。兴趣信号与预订分开记录。";
   document.querySelector("#products").replaceChildren(...items.map((product) => {
     const card = document.createElement("article"); card.dataset.productId = product.id; card.dataset.category = product.category; card.dataset.price = product.price;
-    card.innerHTML = '<div class="product-image" role="img"><span class="product-badge"></span></div><div class="product-info"><span class="product-type"></span><h3></h3><div class="product-description"><span class="product-detail-label">设计美感</span><p class="design-description"></p><span class="product-detail-label">搭配方向</span><p class="design-audience"></p><span class="product-reason"></span></div><div class="product-bottom"><strong></strong><span>当前暂定价格</span></div></div>';
+    card.innerHTML = '<div class="product-image" role="img"><span class="product-badge"></span><span class="swipe-stamp stamp-like">喜欢</span><span class="swipe-stamp stamp-pass">跳过</span></div><div class="product-info"><span class="product-type"></span><h3></h3><div class="product-description"><span class="product-detail-label">设计美感</span><p class="design-description"></p><span class="product-detail-label">搭配方向</span><p class="design-audience"></p><span class="product-reason"></span></div><div class="product-bottom"><strong></strong><span>当前暂定价格</span></div></div>';
     card.querySelector(".product-image").style.backgroundImage = `url("${product.image}")`; card.querySelector(".product-image").setAttribute("aria-label", product.name);
     card.querySelector(".product-badge").textContent = "DEMO DESIGN";
     card.querySelector(".product-type").textContent = product.english; card.querySelector("h3").textContent = product.name;
@@ -316,7 +316,7 @@ function moveProduct(direction, dragX = 0) {
   if (mode === "discover" && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
     card.animate([{ transform: `translateX(${dragX || direction * 24}px) scale(.97)`, opacity: .6 }, { transform: "none", opacity: 1 }], { duration: 300, easing: "ease-out" });
   }
-  if (old) { old.style.removeProperty("--drag-x"); old.style.removeProperty("--drag-rotation"); old.classList.remove("is-dragging"); }
+  if (old) { old.style.removeProperty("--drag-x"); old.style.removeProperty("--drag-rotation"); old.classList.remove("is-dragging", "is-liking", "is-passing"); }
 }
 async function interest(kind, advance = true, dragX = 0) {
   if (busy) return;
@@ -625,10 +625,11 @@ deck.addEventListener("pointermove", (event) => {
   if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) drag.horizontal = true;
   if (drag.horizontal) {
     drag.card.classList.add("is-dragging"); drag.card.style.setProperty("--drag-x", `${Math.max(-180, Math.min(180, dx))}px`); drag.card.style.setProperty("--drag-rotation", `${dx / 30}deg`);
+    drag.card.classList.toggle("is-liking", dx > 40); drag.card.classList.toggle("is-passing", dx < -40);
   }
 });
 function clearDrag() {
-  if (!drag) return; drag.card.classList.remove("is-dragging"); drag.card.style.removeProperty("--drag-x"); drag.card.style.removeProperty("--drag-rotation"); drag = null;
+  if (!drag) return; drag.card.classList.remove("is-dragging", "is-liking", "is-passing"); drag.card.style.removeProperty("--drag-x"); drag.card.style.removeProperty("--drag-rotation"); drag = null;
 }
 deck.addEventListener("pointerup", (event) => {
   if (!drag || drag.pointer !== event.pointerId) return;
