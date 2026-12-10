@@ -397,7 +397,7 @@ class GemdropBrowserTests(unittest.TestCase):
         self.page.locator('[data-interest="saved"]').click()
         expect(self.page.locator("#system-notice")).to_contain_text("Saved.")
         self.page.locator('a[href="#inventory"]:visible').click()
-        expect(self.page.locator("#dashboard-totals")).to_contain_text("收藏 1 次")
+        expect(self.page.locator("#dashboard-totals")).to_contain_text("Saves 1")
         previous = self.context.request.get(self.url + "/api/commerce/dashboard").json()
         pending = []
 
@@ -411,11 +411,11 @@ class GemdropBrowserTests(unittest.TestCase):
         self.page.locator("#refresh-dashboard").click()
         self.page.locator("#reset-demo").click()
         expect(self.page.locator("#reset-demo")).to_be_enabled()
-        expect(self.page.locator("#dashboard-totals")).to_contain_text("收藏 0 次")
+        expect(self.page.locator("#dashboard-totals")).to_contain_text("Saves 0")
         self.assertEqual(len(pending), 1)
         pending[0].fulfill(json=previous)
         self.page.wait_for_timeout(200)
-        expect(self.page.locator("#dashboard-totals")).to_contain_text("收藏 0 次")
+        expect(self.page.locator("#dashboard-totals")).to_contain_text("Saves 0")
 
     def test_withdrawal_from_another_tab_clears_local_photos_and_navigation(self):
         self.page.clock.install()
@@ -652,9 +652,9 @@ class GemdropBrowserTests(unittest.TestCase):
             expect(second.locator("#reservation-progress")).to_contain_text("1 / 2", timeout=7000)
             self.page.locator('a[href="#inventory"]:visible').click()
             self.visible_page("inventory")
-            expect(self.page.locator("#dashboard-totals")).to_contain_text("1 份")
+            expect(self.page.locator("#dashboard-totals")).to_contain_text("1 demo reservations")
             self.page.locator("#reset-demo").click()
-            expect(self.page.locator("#dashboard-totals")).to_contain_text("0 份")
+            expect(self.page.locator("#dashboard-totals")).to_contain_text("0 demo reservations")
             expect(second.locator('[data-page="discover"]')).to_be_visible(timeout=7000)
             self.open_drop(second)
             expect(second.locator("#reservation-progress")).to_contain_text("0 / 2")
@@ -675,7 +675,7 @@ class GemdropBrowserTests(unittest.TestCase):
         expect(self.page.locator("#dashboard-rows tr").first.locator("td").nth(3)).to_have_text("—")
         self.page.locator("#inventory-select-all").click()
         self.page.locator("#generate-drops").click()
-        expect(self.page.locator("#inventory-error")).to_contain_text("至少选择一款")
+        expect(self.page.locator("#inventory-error")).to_contain_text("Choose at least one design")
         expect(self.page.locator("#inventory-output")).to_be_hidden()
 
     def test_questionnaire_without_photos_works_in_both_modes(self):
