@@ -477,7 +477,7 @@ body[data-mode="find"] .market{background:#243b2c}
   body[data-mode="discover"] .product-grid article[data-stack-position="0"]{transition:none}
 }
 
-/* Fast-fashion colour options. Switch with <body data-look="blue|purple|green">. */
+/* Fast-fashion look: pale green #cfe7a8, olive #5f502b, white and black. */
 body[data-look]{--display:"Segoe UI","Arial Black","Microsoft YaHei",sans-serif;--look:#5f502b;--look-soft:#f0f7e3;--look-accent:#cfe7a8;--look-wash:#f7fcef}
 body[data-look="leaf"]{--ink:#14120c;--muted:#5f5a49;--paper:#fff;--line:#e6e6dc;--look:#5f502b;--look-soft:#f0f7e3;--look-accent:#cfe7a8;--look-wash:#f7fcef}
 body[data-look]:not([data-mode="find"]){background:var(--paper)}
