@@ -1,7 +1,7 @@
 const pages = ["home", "choice", "discover", "find", "recommendations", "terminal", "gemid", "inventory", "photos", "preferences", "lifestyle", "results"];
 const consent = document.querySelector("#privacy-consent");
 const reservationDemoEnabled = document.body.dataset.reservations === "visible";
-const styles = { minimal: "Minimal", romantic: "Romantic", bold: "Bold", unknown: "Not set" };
+const styles = { minimal: "Minimal", romantic: "Romantic", bold: "Bold", unknown: "Any style" };
 const categories = { ring: "Ring", necklace: "Necklace", earrings: "Earrings", bracelet: "Bracelet", unknown: "Any type" };
 const occasions = { daily: "Everyday", special: "Milestone", social: "Party", unknown: "Any occasion" };
 const metals = { gold: "Warm gold", rose: "Rose gold", silver: "Silver", unknown: "Any metal colour" };
