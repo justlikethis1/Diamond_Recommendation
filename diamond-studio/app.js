@@ -22,6 +22,8 @@ let consentUpdateInProgress = false;
 let pendingWrites = 0;
 let mutationVersion = 0;
 let dashboardRequestVersion = 0;
+let dropTimer = null;
+let dropTimerKey = null;
 let aiGeneration = 0;
 let currentPage = "home";
 let findContext = null;
@@ -302,6 +304,7 @@ function updateProductControls() {
   document.querySelector("#supplier-deadline").textContent = product?.deadline
     ? `${product.expired ? "Closed" : "Supplier deadline"}: ${new Date(product.deadline).toLocaleString("en-GB")}`
     : "No supplier deadline · no countdown";
+  renderDropWindow(product);
   if (product) {
     const card = cards[index]; card.querySelector(".product-bottom strong").textContent = money(displayPrice(product));
     document.querySelector("#catalog-source").textContent = reservationDemoEnabled
@@ -424,21 +427,83 @@ function parseFind() {
   }
   return answers;
 }
+function renderDropWindow(product) {
+  const box = document.querySelector("#drop-window");
+  if (!box) return;
+  const info = product?.drop_window;
+  const stop = () => { if (dropTimer) clearInterval(dropTimer); dropTimer = null; dropTimerKey = null; };
+  const deadline = document.querySelector("#supplier-deadline");
+  if (!info) { stop(); box.hidden = true; box.textContent = ""; if (deadline && !product?.deadline) deadline.hidden = false; return; }
+  box.hidden = false;
+  // One countdown only. The empty supplier-deadline line would read as a contradiction.
+  if (deadline) deadline.hidden = true;
+  const paint = () => {
+    const left = new Date(info.closes_at).getTime() - Date.now();
+    if (!(left > 0)) {
+      stop();
+      box.textContent = "This timed drop has closed. The price goes back to the normal tier.";
+      return;
+    }
+    const hours = Math.floor(left / 3600000), minutes = Math.floor(left / 60000) % 60, seconds = Math.floor(left / 1000) % 60;
+    const clock = hours ? `${hours} h ${String(minutes).padStart(2, "0")} m` : `${minutes} m ${String(seconds).padStart(2, "0")} s`;
+    box.textContent = `Timed drop: ${money(info.price)} when ${info.tier_quantity} or more people reserve. Closes in ${clock}. After that the price goes back up.`;
+  };
+  paint();
+  const key = `${product.id}|${info.closes_at}`;
+  if (dropTimerKey !== key) {
+    if (dropTimer) clearInterval(dropTimer);
+    dropTimerKey = key; dropTimer = setInterval(paint, 1000);
+  }
+}
+function renderDropTiming(products) {
+  const body = document.querySelector("#drop-timing-rows");
+  if (!body) return;
+  body.replaceChildren(...products.map((item) => {
+    const row = document.createElement("tr");
+    const name = document.createElement("td"); name.textContent = item.name;
+    const signal = document.createElement("td"); const badge = document.createElement("span");
+    badge.className = `drop-signal ${item.decision}`;
+    badge.textContent = item.decision === "drop" ? "Drop now" : item.decision === "full" ? "Case full" : "Wait";
+    signal.append(badge);
+    const why = document.createElement("td"); why.textContent = item.reason;
+    const windowCell = document.createElement("td");
+    if (item.window) {
+      const note = document.createElement("span"); note.className = "drop-window-note";
+      const hours = Math.max(1, Math.ceil((new Date(item.window.closes_at).getTime() - Date.now()) / 3600000));
+      note.textContent = `${money(item.window.price)} · ${hours} h left${item.window.manual ? " · opened by hand" : " · rule said drop"}`;
+      const close = document.createElement("button"); close.type = "button"; close.className = "text-button";
+      close.textContent = "Close now";
+      close.addEventListener("click", () => changeDropWindow(item.id, "close", close));
+      windowCell.append(note, close);
+    } else {
+      const open = document.createElement("button"); open.type = "button"; open.className = "text-button";
+      open.textContent = item.can_open ? "Open 24 h drop" : "No lower tier";
+      open.disabled = !item.can_open;
+      open.addEventListener("click", () => changeDropWindow(item.id, "open", open));
+      windowCell.append(open);
+    }
+    row.append(name, signal, why, windowCell); return row;
+  }));
+}
+async function changeDropWindow(productId, action, button) {
+  const note = document.querySelector("#drop-timing-error");
+  button.disabled = true; note.textContent = "";
+  try {
+    const result = await api("/api/commerce/drops", { product_id: productId, action });
+    renderDropTiming(result.products);
+    if (currentPage === "inventory") refreshDashboard();
+    notify(action === "open"
+      ? "The timed drop is open. Customers see the lower price and a real countdown."
+      : "The timed drop is closed. The price is back to the normal tier.");
+  } catch (problem) { note.textContent = problem.message; }
+  finally { button.disabled = false; }
+}
 async function refreshDropTiming() {
   const body = document.querySelector("#drop-timing-rows"), note = document.querySelector("#drop-timing-error");
   if (!body) return;
   try {
     const result = await api("/api/commerce/drops");
-    body.replaceChildren(...result.products.map((item) => {
-      const row = document.createElement("tr");
-      const name = document.createElement("td"); name.textContent = item.name;
-      const signal = document.createElement("td"); const badge = document.createElement("span");
-      badge.className = `drop-signal ${item.decision}`;
-      badge.textContent = item.decision === "drop" ? "Drop now" : item.decision === "full" ? "Case full" : "Wait";
-      signal.append(badge);
-      const why = document.createElement("td"); why.textContent = item.reason;
-      row.append(name, signal, why); return row;
-    }));
+    renderDropTiming(result.products);
     note.textContent = "";
   } catch (problem) { note.textContent = problem.message; }
 }

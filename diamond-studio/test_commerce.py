@@ -334,6 +334,46 @@ class CommerceTests(unittest.TestCase):
         self.assertIn("50% of the gap", item["reason"])
         self.assertEqual(self.state()["products"][0]["current_price"], before)
 
+    def test_timed_drop_opens_a_real_window_and_closes_it(self):
+        self.post("consent", {"accepted": True})
+        product = self.state()["products"][0]
+        before = product["current_price"]
+        response = self.post("drops", {"action": "open", "product_id": product["id"]})
+        self.assertEqual(response.status_code, 200)
+        item = next(entry for entry in response.json["products"] if entry["id"] == product["id"])
+        self.assertEqual((item["window"]["price"], item["window"]["tier_quantity"]), (product["tiers"][0]["price"], 2))
+        self.assertTrue(item["window"]["closes_at"].endswith("Z"))
+        self.assertTrue(item["window"]["manual"])  # the rule says wait, so a person opened it by hand
+        fresh = self.state()["products"][0]
+        self.assertEqual(fresh["current_price"], product["tiers"][0]["price"])
+        self.assertNotEqual(fresh["current_price"], before)
+        self.assertEqual(self.post("drops", {"action": "open", "product_id": product["id"]}).status_code, 409)
+        self.assertEqual(self.post("drops", {"action": "close", "product_id": product["id"]}).status_code, 200)
+        back = self.state()["products"][0]
+        self.assertIsNone(back["drop_window"])
+        self.assertEqual(back["current_price"], before)
+
+    def test_timed_drop_ends_on_its_own_deadline(self):
+        self.post("consent", {"accepted": True})
+        product = self.state()["products"][0]
+        before = product["current_price"]
+        self.post("drops", {"action": "open", "product_id": product["id"]})
+        with commerce.connect(app.app.config["COMMERCE_DB"]) as db:
+            db.execute("UPDATE drop_windows SET closes='2020-01-01 00:00:00'")
+        fresh = self.state()["products"][0]
+        self.assertIsNone(fresh["drop_window"])
+        self.assertEqual(fresh["current_price"], before)
+
+    def test_full_case_cannot_open_a_drop(self):
+        product = self.state()["products"][0]
+        for _ in range(product["case_size"]):
+            client = app.app.test_client()
+            self.post("consent", {"accepted": True}, client)
+            signal = self.shown(client, product["id"])
+            self.assertEqual(self.post("reserve", {"product_id": product["id"], "active": True,
+                                                     "exposure_id": signal["exposure_id"]}, client).status_code, 200)
+        self.assertEqual(self.post("drops", {"action": "open", "product_id": product["id"]}).status_code, 409)
+
     def test_learner_needs_consent_and_learns_from_real_swipes(self):
         self.assertEqual(self.client.get("/api/learner", base_url=URL).status_code, 403)
         self.post("consent", {"accepted": True})

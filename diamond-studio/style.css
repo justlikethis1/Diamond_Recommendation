@@ -606,4 +606,8 @@ html,body{overscroll-behavior-y:contain}
 .drop-signal{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;border:1px solid var(--line);background:#fff;color:var(--ink)}
 .drop-signal.drop{background:var(--sage);border-color:var(--ink);font-weight:600}
 .drop-signal.full{background:var(--ink);border-color:var(--ink);color:var(--paper)}
-.drop-timing table td:last-child{color:var(--muted)}
+.drop-timing table td:nth-child(3){color:var(--muted)}
+.drop-window-note{display:block;font-size:12px;color:var(--ink);margin-bottom:4px;font-variant-numeric:tabular-nums}
+
+/* Timed drop on the customer card. The deadline is real, so the colour is loud. */
+.drop-window{margin:8px 0 0;padding:10px 14px;border-radius:10px;border:1px solid #5f502b;background:#cfe7a8;color:#3c3419;font-weight:600;font-size:.86rem;line-height:1.5;font-variant-numeric:tabular-nums}
