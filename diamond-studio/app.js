@@ -243,7 +243,7 @@ function showPage() {
   const heading = document.querySelector(`[data-page="${page}"] h1`);
   if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
   window.scrollTo(0, 0);
-  document.title = `${{     home: "Good design, just unseen", choice: "Choose intent", discover: "Discover", find: "Find",     inventory: "Supplier dashboard", gemid: "GEM ID", terminal: "Matched designs", recommendations: "Designs for you", photos: "Optional photos", preferences: "Jewellery taste", lifestyle: "Your life", results: "Match report" }[page]} | GEMDROP`;
+  document.title = `${{     home: "Unlock the unseen", choice: "Choose intent", discover: "Discover", find: "Find",     inventory: "Supplier dashboard", gemid: "GEM ID", terminal: "Matched designs", recommendations: "Designs for you", photos: "Optional photos", preferences: "Jewellery taste", lifestyle: "Your life", results: "Match report" }[page]} | GEMDROP`;
 }
 const exposureObserver = new IntersectionObserver((entries) => {
   if (entries.some((entry) => entry.isIntersecting && entry.target.dataset.stackPosition === "0")) ensureShown();

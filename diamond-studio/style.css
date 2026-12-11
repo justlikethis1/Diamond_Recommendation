@@ -11,6 +11,7 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,su
 h1,h2,h3,p{margin-top:0}
 h1{font:500 clamp(28px,3.2vw,44px)/1.4 var(--serif);letter-spacing:-1px;margin-bottom:12px}
 h1 em,h2 em{font-style:normal;color:#798b62}
+h1[tabindex="-1"]:focus{outline:none}
 h2{font:500 26px/1.4 var(--serif);margin-bottom:12px}
 .header{height:76px;padding:0 max(24px,6vw);display:flex;align-items:center;justify-content:space-between;gap:22px;border-bottom:1px solid var(--line);background:#fbfcf7}
 .brand{font:600 32px/1 Georgia,serif;letter-spacing:-1.7px}
