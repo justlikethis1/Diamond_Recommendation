@@ -723,7 +723,8 @@ deck.addEventListener("pointerup", (event) => {
 deck.addEventListener("pointercancel", clearDrag); deck.addEventListener("lostpointercapture", clearDrag);
 document.querySelector("#inventory-select-all").addEventListener("click", () => {
   const inputs = [...document.querySelectorAll("#inventory-products input")]; const checked = !inputs.every((input) => input.checked);
-  inputs.forEach((input) => { input.checked = checked; }); document.querySelector("#inventory-output").hidden = true; document.querySelector("#inventory-error").textContent = "";
+  inputs.forEach((input, index) => { input.checked = checked && index < 9; }); document.querySelector("#inventory-output").hidden = true; document.querySelector("#inventory-error").textContent = "";
+  document.querySelector("#ai-stock-status").textContent = checked && inputs.length > 9 ? "Select all ticks the first 9 designs, because the model reads up to 9 at one time." : "";
   updateAIViews();
 });
 document.querySelector("#inventory-products").addEventListener("change", () => {
@@ -790,6 +791,7 @@ document.querySelectorAll("[data-ai]").forEach((button) => button.addEventListen
   const snapshot = aiSnapshot(kind), cacheKey = `${kind}:${snapshot.key}`;
   const generation = aiGeneration;
   if (kind === "stock" && !snapshot.payload.ids.length) { status.textContent = "Choose at least one sample product first."; return; }
+  if (kind === "stock" && snapshot.payload.ids.length > 9) { status.textContent = `The model reads up to 9 designs at one time. You chose ${snapshot.payload.ids.length}. Clear some first.`; return; }
   if (kind === "profile" && !state.taste.signal_count) { status.textContent = "Like, skip or save designs in Discover first."; return; }
   if (kind === "match" && (!snapshot.payload || !snapshot.payload.ids.length)) { status.textContent = "Enter a clear brief in Find and get candidates first."; return; }
   button.disabled = true; aiPending.set(kind, snapshot.key);
@@ -818,7 +820,7 @@ document.querySelectorAll("[data-ai]").forEach((button) => button.addEventListen
     status.textContent = "The model result passed the schema check. For reference only. The same data is not requested again.";
   } catch (problem) {
     if (generation === aiGeneration && aiSnapshot(kind).key === snapshot.key)
-      status.textContent = `Analysis not finished: ${problem.message} You can keep browsing with the basic matches; try again later.`;
+      status.textContent = `Analysis not finished: ${problem.message} ${kind === "stock" ? "The tag list did not change. Try again." : kind === "profile" ? "Your taste card did not change. Try again." : "You can keep browsing with the basic matches; try again later."}`;
     else console.warn("Discarded outdated AI error:", problem.message);
   }
   finally { button.disabled = false; aiPending.delete(kind); }

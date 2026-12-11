@@ -430,8 +430,11 @@ def ai_context(kind, payload):
         return {"taste": state["taste"]}
     ids = payload.get("ids")
     limit = 9 if kind == "stock" else 3
-    if not isinstance(ids, list) or not 1 <= len(ids) <= limit or any(not isinstance(item, str) for item in ids) or len(set(ids)) != len(ids):
-        raise commerce.CommerceError(f"Give 1–{limit} different product IDs.")
+    if not isinstance(ids, list) or not 1 <= len(ids) <= limit:
+        chosen = len(ids) if isinstance(ids, list) else 0
+        raise commerce.CommerceError(f"Choose 1–{limit} designs for the model. You chose {chosen}.")
+    if any(not isinstance(item, str) for item in ids) or len(set(ids)) != len(ids):
+        raise commerce.CommerceError(f"Send each design only once. Choose 1–{limit} different designs.")
     products = {item["id"]: item for item in state["products"]}
     if any(identifier not in products for identifier in ids):
         raise commerce.CommerceError("A chosen product does not exist. Refresh the page.", 409)
