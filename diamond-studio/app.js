@@ -31,7 +31,7 @@ const photos = {};
 const deckIndex = { preferences: 0, lifestyle: 0 };
 
 function notify(message) { document.querySelector("#system-notice").textContent = message; }
-function money(value) { return `$${Number(value).toLocaleString("en-US", { maximumFractionDigits: 2 })}`; }
+function money(value) { return `HK$${Number(value).toLocaleString("en-US", { maximumFractionDigits: 0 })}`; }
 function displayPrice(product) { return reservationDemoEnabled ? product.current_price : product.price; }
 function sourceLabel() { return reservationDemoEnabled ? "Sample product / sample terms" : "Design mock-up"; }
 async function api(url, payload, timeoutMs = 12000) {
@@ -276,7 +276,7 @@ function updateProductControls() {
     const card = cards[index]; card.querySelector(".product-bottom strong").textContent = money(displayPrice(product));
     document.querySelector("#catalog-source").textContent = reservationDemoEnabled
       ? `${sourceLabel(product)}. The price is provisional and follows the number of people; it can rise again if someone cancels. No payment, no locked price, no shipping.`
-      : "Images are licensed stock. Products and USD prices are demo samples. They do not show a real sale or the real material.";
+      : "Images are licensed stock. Products and HKD prices are demo samples. They do not show a real sale or the real material.";
   }
   exposureObserver.disconnect();
   if (cards[index] && ["recommendations", "terminal"].includes(currentPage)) exposureObserver.observe(cards[index]);
@@ -342,7 +342,7 @@ async function interest(kind, advance = true, dragX = 0) {
 }
 function rank(answers, vision = null) {
   const style = answers.style !== "unknown" ? answers.style : answers.outfit || "unknown";
-  const budgetLimit = { low: 40, mid: 70, high: 100 }[answers.budget];
+  const budgetLimit = { low: 150, mid: 300, high: 500 }[answers.budget];
   return state.products.filter((product) => (answers.category === "unknown" || product.category === answers.category) &&
     (answers.maxBudget === undefined || product.price <= answers.maxBudget) &&
     (budgetLimit === undefined || product.price <= budgetLimit))
@@ -368,17 +368,17 @@ function rank(answers, vision = null) {
 }
 function parseFind() {
   const answers = { ...Object.fromEntries(new FormData(document.querySelector("#find-form"))), metal: "unknown", outfit: "unknown" };
-  const query = document.querySelector("#find-query").value.trim();
-  if (/人民币|港币|港元|欧元|英镑|日元|HK\s*\$|[¥￥€£₹]|(?<!美)元|\b(?:cny|rmb|hkd|eur|gbp|jpy)\b/i.test(query)) throw new Error("Stock prices are in USD only. We do not convert other currencies.");
+  const query = document.querySelector("#find-query").value.trim().replace(/HK\s*\$|HKD|港币|港元/gi, "$");
+  if (/人民币|欧元|英镑|日元|[¥￥€£₹]|(?<!美)元|\b(?:cny|rmb|eur|gbp|jpy)\b/i.test(query)) throw new Error("Stock prices are in HKD only. We do not convert other currencies.");
   const budgetQuery = query.replace(/\d{1,3}(?:,\d{3})+(?!\d)/g, (number) => number.replaceAll(",", ""));
-  const matches = [...budgetQuery.matchAll(/(?:预算|上限|budget)\s*[:：]?\s*(?:USD\s*|\$\s*)?([+-]?\d+(?:\.\d+)?)(?![\d.,a-z+-]|\s*[万千])/gi),
-    ...budgetQuery.matchAll(/(?:\$|\bUSD)\s*([+-]?\d+(?:\.\d+)?)(?![\d.,a-z+-]|\s*[万千])/gi),
-    ...budgetQuery.matchAll(/(?<![\d.,a-z+-])([+-]?\d+(?:\.\d+)?)(?![\d.,a-z+-])\s*(?:美元|\bUSD\b)/gi)];
+  const matches = [...budgetQuery.matchAll(/(?:预算|上限|budget)\s*[:：]?\s*(?:USD\s*|\$\s*)?([+-]?\d+(?:\.\d+)?)(?![a-z+-]|\d|[.,]\d|\s*[万千])/gi),
+    ...budgetQuery.matchAll(/(?:\$|\bUSD)\s*([+-]?\d+(?:\.\d+)?)(?![a-z+-]|\d|[.,]\d|\s*[万千])/gi),
+    ...budgetQuery.matchAll(/(?<![\d.,a-z+-])([+-]?\d+(?:\.\d+)?)(?![a-z+-]|\d|[.,]\d)\s*(?:美元|\bUSD\b|\$)/gi)];
   const budgets = new Set(matches.map((match) => Number(match[1])));
   if (budgets.size > 1) throw new Error("More than one budget found. Keep one cap.");
-  if (!budgets.size && /预算|上限|budget|\$|美元|\busd/i.test(query)) throw new Error("Cannot read the budget. Use “budget 50” or the fields below.");
+  if (!budgets.size && /预算|上限|budget|\$|美元|\busd|hkd/i.test(query)) throw new Error("Cannot read the budget. Use “budget 300” or the fields below.");
   answers.maxBudget = budgets.size ? [...budgets][0] : Number(answers.maxBudget);
-  if (!Number.isSafeInteger(answers.maxBudget) || answers.maxBudget < 1 || answers.maxBudget > 1000000) throw new Error("Budget must be a whole number from 1 to 1,000,000 USD.");
+  if (!Number.isSafeInteger(answers.maxBudget) || answers.maxBudget < 1 || answers.maxBudget > 1000000) throw new Error("Budget must be a whole number from 1 to 1,000,000 HKD.");
   for (const [field, patterns] of [
     ["category", [["ring", /戒指|钻戒|\brings?\b/i], ["necklace", /项链|吊坠|necklace/i], ["earrings", /耳饰|耳环|耳钉|earrings?/i], ["bracelet", /手链|手镯|bracelets?/i]]],
     ["style", [["minimal", /简约|极简|minimal/i], ["romantic", /浪漫|温柔|romantic/i], ["bold", /个性|醒目|\bbold\b/i]]],
@@ -395,16 +395,49 @@ async function refreshDashboard() {
   try {
     const result = await api("/api/commerce/dashboard");
     if (requestVersion !== dashboardRequestVersion || actionVersion !== mutationVersion || pendingWrites) return;
-    document.querySelector("#dashboard-totals").textContent = reservationDemoEnabled
-      ? `${result.reserved} demo reservations · no payment, no confirmed sale`
-      : `Views ${result.products.reduce((sum, item) => sum + item.shown, 0)} · Likes ${result.products.reduce((sum, item) => sum + item.right, 0)} · Saves ${result.products.reduce((sum, item) => sum + item.saved, 0)}`;
+    const totalViews = result.products.reduce((sum, item) => sum + item.shown, 0);
+    const totalLikes = result.products.reduce((sum, item) => sum + item.right, 0);
+    const totalSaves = result.products.reduce((sum, item) => sum + item.saved, 0);
+    const totals = [["Views", totalViews], ["Likes", totalLikes],
+      reservationDemoEnabled ? ["Reservations", result.reserved] : ["Saves", totalSaves]];
+    document.querySelector("#dashboard-totals").replaceChildren(...totals.map(([label, value]) => {
+      const box = document.createElement("div"); box.className = "dashboard-total";
+      const strong = document.createElement("strong"); strong.textContent = value;
+      const span = document.createElement("span"); span.textContent = label;
+      box.append(strong, span); return box;
+    }));
+    const overlooked = result.products.filter((product) => product.overlooked);
+    document.querySelector("#overlooked-summary").textContent = overlooked.length
+      ? `${overlooked.length} piece${overlooked.length === 1 ? "" : "s"} the supplier did not expect to sell ${overlooked.length === 1 ? "is" : "are"} in the top 3 by want rate: ${overlooked.map((product) => product.name).join(", ")}. Early signal, not a prediction.`
+      : `No overlooked piece yet. A piece needs at least ${result.min_views} views to count.`;
     document.querySelector("#dashboard-rows").replaceChildren(...result.products.map((product) => {
       const row = document.createElement("tr"); row.dataset.productId = product.id;
-      const values = [product.name + " (sample)", product.shown, product.right,
-        product.want_rate === null ? "—" : `${(product.want_rate * 100).toFixed(1)}%`, product.saved];
-      if (reservationDemoEnabled) values.push(product.reserved,
-        `${product.reserved}/${product.case_size}${product.threshold_reached ? " · at least one case" : ""}`);
-      values.forEach((value) => { const cell = document.createElement("td"); cell.textContent = value; row.append(cell); });
+      const nameCell = document.createElement("td"); nameCell.textContent = product.name + " (sample)";
+      if (product.overlooked) {
+        const badge = document.createElement("span"); badge.className = "overlooked-badge";
+        badge.textContent = "Overlooked · higher want rate than expected"; nameCell.append(badge);
+      }
+      const wantCell = document.createElement("td");
+      wantCell.textContent = product.want_rate === null ? "—" : `${(product.want_rate * 100).toFixed(1)}%`;
+      if (product.small_sample) {
+        const small = document.createElement("span"); small.className = "small-sample";
+        small.textContent = "early signal, small sample"; wantCell.append(small);
+      }
+      row.append(nameCell);
+      [product.shown, product.right, wantCell, product.saved].forEach((value) => {
+        if (typeof value === "object") { row.append(value); return; }
+        const cell = document.createElement("td"); cell.textContent = value; row.append(cell);
+      });
+      if (reservationDemoEnabled) {
+        const reservedCell = document.createElement("td"); reservedCell.textContent = product.reserved;
+        const bar = document.createElement("span"); bar.className = "case-bar";
+        const fill = document.createElement("i"); fill.style.width = `${Math.min(100, product.reserved / product.case_size * 100)}%`;
+        bar.append(fill); reservedCell.append(bar); row.append(reservedCell);
+        const caseCell = document.createElement("td");
+        caseCell.textContent = `${product.case_size}${product.threshold_reached ? " · case reached" : ""}`;
+        const priceCell = document.createElement("td"); priceCell.textContent = money(product.current_price);
+        row.append(caseCell, priceCell);
+      }
       return row;
     }));
     document.querySelector("#dashboard-error").textContent = "";
@@ -417,7 +450,7 @@ async function refreshDashboard() {
 const questions = {
   preferences: [
     ["category", "Which jewellery type?", categories], ["style", "Which style do you like?", styles],
-    ["metal", "Which metal colour?", metals], ["budget", "Highest budget?", { low: "$40", mid: "$70", high: "$100", unknown: "No limit" }]
+    ["metal", "Which metal colour?", metals], ["budget", "Highest budget?", { low: "HK$150", mid: "HK$300", high: "HK$500", unknown: "No limit" }]
   ],
   lifestyle: [
     ["energy", "On a day off, you prefer?", { quiet: "Time alone", social: "Time with friends", unknown: "Not sure" }],
@@ -523,7 +556,7 @@ function startAnalysis(retry = false) {
 }
 function renderProfile(answers, vision) {
   const style = answers.style !== "unknown" ? answers.style : answers.outfit;
-  const budget = answers.budget === "unknown" ? "No limit" : { low: "≤ $40", mid: "≤ $70", high: "≤ $100" }[answers.budget];
+  const budget = answers.budget === "unknown" ? "No limit" : { low: "≤ HK$150", mid: "≤ HK$300", high: "≤ HK$500" }[answers.budget];
   if (mode === "find") document.querySelector("#find-summary").textContent =
     `Brief: ${categories[answers.category]} · budget ${budget} (sample price) · ${styles[style]} · ${occasions[answers.occasion]}.`;
   document.querySelector("#profile-title").textContent = style === "unknown" ? "Still exploring freely" : `${styles[style]} taste`;
@@ -622,8 +655,8 @@ document.querySelector("#invite-friends").addEventListener("click", async () => 
       await navigator.share({ title: "GEMDROP · Reserve with me", text: text.slice(0, text.lastIndexOf("\n")), url });
       notify("Share is open. Choose a friend to invite.");
     } else if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text); notify("Invite text and link copied. The local link opens only on this computer.");
-    } else { box.focus(); box.select(); notify("Copy the invite text and link below. The local link opens only on this computer."); }
+      await navigator.clipboard.writeText(text); notify("Invite text and link copied. Send it to a friend.");
+    } else { box.focus(); box.select(); notify("Copy the invite text and link below."); }
   } catch (problem) {
     notify(problem.name === "AbortError" ? "Share cancelled. You can still copy the invite below." : `Share is not available: ${problem.message}. Copy the invite text below.`);
     box.focus(); box.select();
@@ -766,6 +799,27 @@ document.querySelector("#generate-drops").addEventListener("click", () => {
   document.querySelector("#inventory-output").hidden = false;
 });
 document.querySelector("#refresh-dashboard").addEventListener("click", refreshDashboard);
+document.querySelector("#upload-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget, status = document.querySelector("#upload-status");
+  const button = form.querySelector('button[type="submit"]');
+  const data = new FormData(form);
+  const passcode = String(data.get("passcode") || "").trim(); data.delete("passcode");
+  button.disabled = true; status.textContent = "Tagging the photo with the model. Wait up to 35 seconds.";
+  try {
+    const response = await fetch("/api/supplier/upload", { method: "POST", body: data,
+      headers: passcode ? { "X-Supplier-Passcode": passcode } : {} });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(typeof result?.error === "string" ? result.error : `Upload failed (HTTP ${response.status}).`);
+    const product = result.product;
+    status.textContent = `“${product.name}” is tagged as ${styles[product.styles[0]]} · ${metals[product.metals[0]]} · ${occasions[product.occasions[0]]} and added to the stock list.`;
+    form.reset();
+    applyState(await api("/api/commerce/state"));
+    await refreshDashboard();
+  } catch (problem) {
+    status.textContent = `Upload not finished: ${problem.message}`;
+  } finally { button.disabled = false; }
+});
 document.querySelector("#reset-demo").addEventListener("click", async (event) => {
   const button = event.currentTarget; button.disabled = true;
   try {
@@ -832,7 +886,7 @@ setInterval(async () => {
     else console.warn("Discarded outdated catalogue error:", problem.message);
   }
   finally { pollBusy = false; }
-}, 3000);
+}, 1500);
 async function initialize() {
   updateConsentControls();
   try {

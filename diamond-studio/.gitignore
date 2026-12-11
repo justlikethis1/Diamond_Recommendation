@@ -3,3 +3,4 @@
 !.env.example
 __pycache__/
 instance/
+assets/jewelry/design-*.jpg

@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#ffffff">
   <title>GEMDROP · Good design, just unseen</title>
-  <link rel="stylesheet" href="/style.css">
-  <script defer src="/app.js"></script>
+  <link rel="stylesheet" href="/style.css?v=2">
+  <script defer src="/app.js?v=2"></script>
 </head>
 <body data-reservations="visible" data-look="leaf">
   <header class="header">
@@ -22,7 +22,7 @@
         <div class="hero-copy">
           <div class="eyebrow">GEMDROP / FAST FASHION JEWELLERY</div>
           <h1>Good design.<br><em>Just unseen.</em></h1>
-          <p>Everyday fashion jewellery from $20 to $100. The more people want a design, the lower its price. Reserving is free, and you can cancel any time.</p>
+          <p>Everyday fashion jewellery from HK$140 to HK$700. The more people want a design, the lower its price. Reserving is free, and you can cancel any time.</p>
           <p id="invite-notice" class="invite-notice" data-reservation-ui hidden></p>
           <form id="start-form">
             <label class="start-consent"><input type="checkbox" id="privacy-consent" required disabled><span>I agree that my browsing taste is used for personalised recommendations. <button id="privacy-info" class="privacy-link" type="button" aria-controls="privacy-notice" aria-expanded="false">Privacy notice</button></span></label>
@@ -45,14 +45,14 @@
       <div class="section-heading"><div><div class="eyebrow">DISCOVER / UNSEEN EDITS</div><h1>Unseen does not mean <em>unwanted.</em></h1><p>Swipe right to like, left to skip, or use the buttons. You can like more than one style.</p></div><a class="text-button" href="#gemid">My GEM ID ↗</a></div>
       <div class="drop-banner"><div><span class="eyebrow">FIND YOUR SPARK</span><strong>Find a design from the styles you like.</strong><small>Likes, saves and skips update your taste. The more people want a design, the lower the sample price.</small></div><span class="drop-symbol">✳</span></div>
       <div class="drop-grid" id="discover-drops"></div>
-      <div class="stage-actions"><a class="back-link" href="#choice">← Switch mode</a><a class="text-button" href="#photos">Optional: photos and questions for a closer match ↗</a></div>
+      <div class="stage-actions"><a class="back-link" href="#choice">← Switch mode</a><a class="text-button" href="#photos" hidden>Optional: photos and questions for a closer match ↗</a></div>
     </section>
     <section class="page stage-page" data-page="find" hidden>
       <div class="stage-inner"><div class="section-heading"><div><div class="eyebrow">FIND / A CLEAR BRIEF</div><h1>A clear brief, <em>a better design.</em></h1><p>Budget is filtered on the sample price. Style, occasion and your taste set the order.</p></div><a class="text-button" href="#gemid">My GEM ID ↗</a></div>
-        <form id="find-form" class="find-form"><label class="find-query">One line about what you need (optional)<input id="find-query" maxlength="160" placeholder="Birthday gift for my friend, budget 50, minimal earrings"><small>Chinese or English style and type words work. Prices are in USD; we do not convert other currencies. Clear words beat the options below.</small></label>
-          <div class="find-fields"><label>Budget cap (USD)<input name="maxBudget" type="number" min="1" max="1000000" step="1" value="100" required></label><label>Type<select name="category"><option value="unknown">Any</option><option value="ring">Ring</option><option value="necklace">Necklace</option><option value="earrings">Earrings</option><option value="bracelet">Bracelet</option></select></label><label>Occasion<select name="occasion"><option value="unknown">Any</option><option value="special">Birthday or anniversary</option><option value="daily">Everyday</option><option value="social">Party</option></select></label><label>Style<select name="style"><option value="unknown">Any</option><option value="minimal">Minimal</option><option value="romantic">Romantic</option><option value="bold">Bold</option></select></label></div>
+        <form id="find-form" class="find-form"><label class="find-query">One line about what you need (optional)<input id="find-query" maxlength="160" placeholder="Birthday gift for my friend, budget 300, minimal earrings"><small>Chinese or English style and type words work. Prices are in HKD; we do not convert other currencies. Clear words beat the options below.</small></label>
+          <div class="find-fields"><label>Budget cap (HKD)<input name="maxBudget" type="number" min="1" max="1000000" step="1" value="300" required></label><label>Type<select name="category"><option value="unknown">Any</option><option value="ring">Ring</option><option value="necklace">Necklace</option><option value="earrings">Earrings</option><option value="bracelet">Bracelet</option></select></label><label>Occasion<select name="occasion"><option value="unknown">Any</option><option value="special">Birthday or anniversary</option><option value="daily">Everyday</option><option value="social">Party</option></select></label><label>Style<select name="style"><option value="unknown">Any</option><option value="minimal">Minimal</option><option value="romantic">Romantic</option><option value="bold">Bold</option></select></label></div>
           <p id="find-error" class="form-error" role="alert"></p><div class="stage-actions"><a class="back-link" href="#choice">← Switch mode</a><button class="button button-dark" type="submit">Match stock designs <span>↗</span></button></div>
-        </form><p class="catalog-note">We pick designs that fit your type, budget, style and occasion.</p><a class="text-button optional-match" href="#photos">Optional: photos and questions for a closer match ↗</a>
+        </form><p class="catalog-note">We pick designs that fit your type, budget, style and occasion.</p><a class="text-button optional-match" href="#photos" hidden>Optional: photos and questions for a closer match ↗</a>
       </div>
     </section>
     <section class="page section-wrap" data-page="recommendations" hidden>
@@ -68,7 +68,7 @@
     </section>
     <div id="product-display" hidden>
       <div class="reservation-strip" data-reservation-ui><span id="reservation-progress"></span><button id="reserve-product" class="button button-dark" type="button">Free reserve</button></div><div id="price-tiers" class="price-tiers" data-reservation-ui></div><p id="supplier-deadline" class="catalog-note" data-reservation-ui></p><p id="reservation-feedback" class="catalog-note" data-reservation-ui role="status"></p>
-      <div class="invite-controls" data-reservation-ui><button id="invite-friends" class="text-button" type="button">Invite friends to reserve ↗</button><span>Reserve the same design together. No haggling, no commission.</span><textarea id="invite-text" rows="4" readonly aria-label="Invite text and link" hidden></textarea><small>This local link opens only in another browser on this computer. A public web address is needed to send it to a friend's phone.</small></div>
+      <div class="invite-controls" data-reservation-ui><button id="invite-friends" class="text-button" type="button">Invite friends to reserve ↗</button><span>Reserve the same design together. No haggling, no commission.</span><textarea id="invite-text" rows="4" readonly aria-label="Invite text and link" hidden></textarea></div>
       <p class="deck-hint" aria-hidden="true">Swipe right to like · left to skip</p><div id="products" class="product-grid"></div><p id="product-empty" class="product-empty" hidden></p><div class="interest-controls"><button type="button" data-interest="passed">← Skip</button><button type="button" data-interest="right">Like →</button><button type="button" data-interest="saved">Save ☆</button></div><div class="product-controls"><button id="product-prev" type="button">← Previous</button><span id="product-status" aria-live="polite"></span><button id="product-next" type="button">Next →</button></div><p id="catalog-source" class="catalog-note"></p>
     </div>
     <section class="page section-wrap" data-page="gemid" hidden>
@@ -80,9 +80,10 @@
     <section class="page section-wrap" data-page="inventory" hidden>
       <div class="section-heading"><div><div class="eyebrow">SUPPLIER DASHBOARD / EXPOSURE LAB</div><h1>Let it be seen, <em>then see who wants it.</em></h1></div><span id="inventory-source" class="demo-pill"></span></div>
       <div class="inventory-layout"><div class="inventory-panel"><div class="inventory-toolbar"><h2 id="inventory-count"></h2><button id="inventory-select-all" class="text-button" type="button">Select all / clear all</button></div><div id="inventory-products" class="inventory-grid"></div><p id="inventory-error" class="form-error" role="alert"></p><button id="generate-drops" class="button button-dark" type="button">View theme groups ↗</button></div></div>
+      <form id="upload-form" class="upload-form"><h2>Add a design from a photo</h2><p>The model tags the photo, then the piece joins a theme and the customer feed. Nothing is added if the tag check fails.</p><div class="upload-fields"><label>Photo<input name="image" type="file" accept="image/jpeg,image/png,image/webp" required></label><label>Design name<input name="name" maxlength="60" placeholder="New stock item" required></label><label>Price (HKD)<input name="price" type="number" min="1" max="100000" step="1" value="300" required></label><label>Passcode (only if set)<input name="passcode" autocomplete="off"></label></div><button class="button button-dark" type="submit">Add and tag ↗</button><p id="upload-status" role="status"></p></form>
       <details class="ai-panel"><summary>AI / Product image visual tags (optional)</summary><p>Grouping uses fixed sample tags by default. Choose 1–9 items and let a model read the visible style, colour, outline and occasion. The result shows on its own. It does not change sample prices or themes, and it does not judge material.</p><label><input type="checkbox" data-ai-consent="stock">I agree that the chosen sample images and product IDs go to a large language model. No customer photo or personal data is sent.</label><button class="button button-dark" type="button" data-ai="stock">Model product tags ↗</button><p id="ai-stock-status" role="status"></p><pre id="ai-stock-result"></pre></details>
       <div id="inventory-output" hidden><h2>Theme groups</h2><div id="inventory-drops" class="drop-grid"></div><details class="structured-output"><summary>Structured tags and groups JSON</summary><pre id="inventory-json"></pre></details></div>
-      <section class="supplier-dashboard"><div class="inventory-toolbar"><h2>Show → Want · pooled interest</h2><div><button id="refresh-dashboard" class="text-button" type="button">Refresh ↻</button><button id="reset-demo" class="text-button" type="button">Reset demo counters</button></div></div><p class="catalog-note">Want rate = likes / views. Saves are counted separately. With no views it shows “—”; we do not claim market demand from it. A reset clears the demo data.</p><div id="dashboard-totals" class="dashboard-totals"></div><div class="dashboard-scroll"><table><thead><tr><th>Design / sample</th><th>Views</th><th>Likes</th><th>Want rate</th><th>Saves</th><th data-reservation-ui>Reserved now</th><th data-reservation-ui>Case size</th></tr></thead><tbody id="dashboard-rows"></tbody></table></div><p id="dashboard-error" class="form-error" role="alert"></p></section>
+      <section class="supplier-dashboard"><div class="inventory-toolbar"><h2>Show → Want · pooled interest</h2><div><button id="refresh-dashboard" class="text-button" type="button">Refresh ↻</button><button id="reset-demo" class="text-button demo-reset" type="button">Reset demo counters</button></div></div><p class="catalog-note">Want rate = likes / views. Saves are counted separately. With no views it shows “—”; we do not claim market demand from it. A reset clears the demo data.</p><div id="dashboard-totals" class="dashboard-totals"></div><p id="overlooked-summary" class="overlooked-summary"></p><div class="dashboard-scroll"><table><thead><tr><th>Design / sample</th><th>Views</th><th>Likes</th><th>Want rate</th><th>Saves</th><th data-reservation-ui>Reserved now</th><th data-reservation-ui>Case size</th><th data-reservation-ui>Price now</th></tr></thead><tbody id="dashboard-rows"></tbody></table></div><p id="dashboard-error" class="form-error" role="alert"></p></section>
       <div class="stage-actions"><a class="back-link" href="#home">← Back home</a><a class="button button-dark" href="#choice">Customer experience ↗</a></div>
     </section>
     <form id="journey">
