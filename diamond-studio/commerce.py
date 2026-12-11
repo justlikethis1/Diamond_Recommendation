@@ -17,6 +17,10 @@ THEMES = [
 CASE_SIZE = 6
 TIER_RATIOS = ((2, 80), (4, 65), (6, 50))  # quantity, percent of the sample price
 MIN_VIEWS = 8
+DROP_WINDOW_HOURS = 48
+DROP_MIN_VIEWS = 8
+DROP_MOMENTUM = 1.5
+DROP_GAP = 0.4
 
 
 def tier_rows(price):
@@ -160,6 +164,64 @@ def _choices(db, client, newest_first):
         product = json.loads(row["data"])
         choices.append({"design": product["name"], "action": row["type"], "tags": tags_of(product)})
     return choices
+
+
+def drop_timing(db):
+    """Read-only signal for one supplier question: open a drop now, or wait?
+
+    A rule, not a prediction. It never changes a price.
+    """
+    counts = {row["product"]: row for row in db.execute(f"""
+        SELECT product,
+            SUM(CASE WHEN type='shown' AND created >= datetime('now','-{DROP_WINDOW_HOURS} hours') THEN 1 ELSE 0 END) AS views,
+            SUM(CASE WHEN type IN ('right','saved') AND created >= datetime('now','-{DROP_WINDOW_HOURS} hours') THEN 1 ELSE 0 END) AS likes,
+            SUM(CASE WHEN type='shown' AND created < datetime('now','-{DROP_WINDOW_HOURS} hours') THEN 1 ELSE 0 END) AS earlier_views,
+            SUM(CASE WHEN type IN ('right','saved') AND created < datetime('now','-{DROP_WINDOW_HOURS} hours') THEN 1 ELSE 0 END) AS earlier_likes
+        FROM events GROUP BY product
+    """)}
+    reserved = {row["product"]: row["n"] for row in db.execute(
+        "SELECT product,COUNT(*) n FROM reservations GROUP BY product")}
+    signals = []
+    for row in db.execute("SELECT id,data,tiers,case_size FROM products ORDER BY rowid"):
+        product, tiers, held = json.loads(row["data"]), json.loads(row["tiers"]), reserved.get(row["id"], 0)
+        seen = counts.get(row["id"])
+        views = seen["views"] if seen else 0
+        likes = seen["likes"] if seen else 0
+        earlier_views = seen["earlier_views"] if seen else 0
+        earlier_likes = seen["earlier_likes"] if seen else 0
+        upcoming = next((tier for tier in tiers if tier["quantity"] > held), None)
+        lower = 0
+        if upcoming is not None:
+            lower = max((tier["quantity"] for tier in tiers if tier["quantity"] < upcoming["quantity"]), default=0)
+        signals.append({"id": row["id"], "name": product["name"], "held": held, "views": views, "likes": likes,
+                        "next_price": None if upcoming is None else round(upcoming["price_cents"] / 100),
+                        **_drop_signal(views, likes, earlier_views, earlier_likes, held, upcoming, lower, row["case_size"])})
+    return {"window_hours": DROP_WINDOW_HOURS, "products": signals}
+
+
+def _drop_signal(views, likes, earlier_views, earlier_likes, held, upcoming, lower, case_size):
+    if held >= case_size:
+        return {"decision": "full", "reason": "Case full. No drop needed."}
+    if views < DROP_MIN_VIEWS:
+        return {"decision": "wait", "reason": f"Not enough views in {DROP_WINDOW_HOURS} hours: {views} of {DROP_MIN_VIEWS}."}
+    if upcoming is None:
+        return {"decision": "wait", "reason": "The last tier is full. No lower tier to open."}
+    like_rate = likes / views
+    earlier_rate = earlier_likes / earlier_views if earlier_views else 0
+    filled = round(100 * (held - lower) / (upcoming["quantity"] - lower))
+    price = round(upcoming["price_cents"] / 100)
+    if like_rate <= 0:
+        return {"decision": "wait", "reason": "Views are coming, but no likes yet."}
+    if filled < round(DROP_GAP * 100):
+        return {"decision": "wait", "reason": f"Only {filled}% of the gap to HK${price} is filled."}
+    if earlier_rate <= 0:
+        if likes >= 3:
+            return {"decision": "drop", "reason": f"New pull: {likes} likes in {DROP_WINDOW_HOURS} hours, and {filled}% of the gap to HK${price} is filled."}
+        return {"decision": "wait", "reason": f"Few likes so far: {likes} in {DROP_WINDOW_HOURS} hours."}
+    momentum = like_rate / earlier_rate
+    if momentum >= DROP_MOMENTUM:
+        return {"decision": "drop", "reason": f"Likes are {momentum:.1f}× the earlier rate, and {filled}% of the gap to HK${price} is filled."}
+    return {"decision": "wait", "reason": f"Likes are {momentum:.1f}× the earlier rate. Wait for more pull."}
 
 
 def recent_choices(db, client, limit=5):

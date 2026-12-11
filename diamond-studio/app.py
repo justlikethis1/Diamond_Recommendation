@@ -494,6 +494,17 @@ def ai_context(kind, payload):
         "taste": state["taste"]}
 
 
+@app.get("/api/commerce/drops")
+def commerce_drops():
+    """Read-only drop-timing signal for the supplier. It never changes a price."""
+    try:
+        with commerce.connect(app.config["COMMERCE_DB"]) as db:
+            return jsonify(commerce.drop_timing(db))
+    except sqlite3.Error:
+        app.logger.exception("GEMDROP database operation failed")
+        return jsonify(error="Shared data is not available now. Try again later."), 503
+
+
 @app.get("/api/learner")
 def learner_state():
     """The small model, retrained from this browser's real swipes on every request."""
