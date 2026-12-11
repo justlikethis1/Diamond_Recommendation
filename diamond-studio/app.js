@@ -205,6 +205,7 @@ function showPage() {
   if (currentPage !== page) exposure = null;
   if (page === "photos") findContext = null;
   currentPage = page;
+  hideDeckEnd();
   document.querySelectorAll("[data-page]").forEach((section) => { section.hidden = section.dataset.page !== page; });
   document.body.dataset.mode = ["home", "choice", "inventory"].includes(page) ? "" : mode;
   document.querySelector("#switch-mode").hidden = !mode || ["home", "choice", "inventory"].includes(page);
@@ -244,6 +245,16 @@ async function ensureShown() {
 function isCurrentExposure(task) {
   return task && exposure === task && activeProduct()?.id === task.productId &&
     ["recommendations", "terminal"].includes(currentPage) && state?.consent && !consentUpdateInProgress;
+}
+function showDeckEnd() {
+  const panel = document.querySelector("#deck-end");
+  if (!panel || mode !== "discover" || currentPage !== "recommendations") return;
+  panel.hidden = false;
+  document.querySelector("#deck-end-browse").focus({ preventScroll: true });
+}
+function hideDeckEnd() {
+  const panel = document.querySelector("#deck-end");
+  if (panel && !panel.hidden) panel.hidden = true;
 }
 function updateProductControls() {
   const cards = [...document.querySelectorAll("#products article")];
@@ -333,7 +344,11 @@ async function interest(kind, advance = true, dragX = 0) {
     if (kind === "saved") task.saved = true; else task.decision = kind;
     state.taste = result.taste; renderGemId();
     notify(kind === "saved" ? "Saved. Your design taste is updated." : kind === "right" ? "Liked. Taste stats are updated." : "Skipped. Taste stats are updated.");
-    if (advance && activeProduct()?.id === product.id && exposure === task) moveProduct(1, dragX);
+    if (advance && activeProduct()?.id === product.id && exposure === task) {
+      const lastCard = index === selected.length - 1;
+      moveProduct(1, dragX);
+      if (lastCard) showDeckEnd();
+    }
   } catch (problem) {
     if (isCurrentExposure(task)) notify(problem.message);
     else console.warn("Discarded interest error after leaving the card:", problem.message);
@@ -869,6 +884,13 @@ document.querySelector("#results-next").addEventListener("click", async (event) 
   await task.promise;
   if (analysis !== task || profile !== snapshot || currentPage !== "results") return;
   if (reportReady) location.hash = mode === "find" ? "terminal" : "recommendations";
+});
+document.querySelector("#deck-end-close").addEventListener("click", () => {
+  hideDeckEnd();
+  document.querySelector("#product-status").focus({ preventScroll: true });
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !document.querySelector("#deck-end").hidden) hideDeckEnd();
 });
 window.addEventListener("hashchange", () => { clearDrag(); showPage(); });
 setInterval(() => { if (analysis?.status === "pending") updateAnalysisStatus(); }, 1000);

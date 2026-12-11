@@ -591,3 +591,11 @@ body[data-look][data-mode="find"] .find-fields{grid-template-columns:repeat(2,mi
 .case-bar i{display:block;height:100%;background:var(--look)}
 .demo-reset{font-size:10px;opacity:.65}
 @media(max-width:600px){.dashboard-totals{grid-template-columns:1fr}.dashboard-total strong{font-size:32px}}
+.deck-end{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(40,59,48,.45)}
+.deck-end-card{width:min(430px,100%);background:#fbfcf7;border:1px solid #cfe7a8;border-radius:14px;padding:30px 28px;box-shadow:0 24px 60px rgba(40,59,48,.22);text-align:left}
+.deck-end-card .eyebrow{color:#5f502b}
+.deck-end-card h2{font:500 28px/1.35 var(--serif);color:#5f502b;margin:10px 0 10px}
+.deck-end-card p{color:#647166;font-size:13px;margin-bottom:22px}
+.deck-end-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px}
+.deck-end-actions .button{background:#cfe7a8;color:#3c3419;padding:13px 20px}
+.deck-end-actions .button:hover{background:#bfdc94}
