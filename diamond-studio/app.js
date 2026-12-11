@@ -31,7 +31,14 @@ const photos = {};
 const deckIndex = { preferences: 0, lifestyle: 0 };
 
 function notify(message) { document.querySelector("#system-notice").textContent = message; }
-function money(value) { return `$${Number(value).toLocaleString("en-US", { maximumFractionDigits: 2 })}`; }
+function exposureId() {
+  if (globalThis.crypto?.randomUUID) return crypto.randomUUID().replaceAll("-", "");
+  const bytes = new Uint8Array(16);
+  if (globalThis.crypto?.getRandomValues) crypto.getRandomValues(bytes);
+  else for (let i = 0; i < 16; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+function money(value) { return `HK$${Number(value).toLocaleString("en-US", { maximumFractionDigits: 0 })}`; }
 function displayPrice(product) { return reservationDemoEnabled ? product.current_price : product.price; }
 function sourceLabel() { return reservationDemoEnabled ? "Sample product / sample terms" : "Design mock-up"; }
 async function api(url, payload, timeoutMs = 12000) {
@@ -146,19 +153,31 @@ function applyState(next) {
   if (state && next.revision < state.revision) { console.warn("Discarded outdated catalogue response."); return; }
   const changed = state && state.revision !== next.revision;
   const revoked = state?.consent && !next.consent;
+  const keepDeck = reportReady && ["recommendations", "terminal"].includes(currentPage) && !revoked;
   if (!state || state.consent !== next.consent) consent.checked = next.consent;
   state = next;
   updateConsentControls();
   if (changed || revoked) {
-    aiCache.clear(); aiGeneration += 1; findContext = null;
+    aiCache.clear(); aiGeneration += 1;
     for (const kind of ["stock", "profile", "match"]) document.querySelector(`#ai-${kind}-status`).textContent = "";
-    reportReady = false; profile = null; selected = []; exposure = null; cancelAnalysis(); revision += 1;
+    if (!keepDeck) { reportReady = false; profile = null; selected = []; findContext = null; }
+    exposure = null; cancelAnalysis(); revision += 1;
     if (revoked) clearPhotoUploads();
     if (changed) {
       document.querySelector("#inventory-output").hidden = true;
       renderInventory(); renderDrops(document.querySelector("#discover-drops"), next.products, true);
     }
     if (revoked && !["home", "inventory"].includes(currentPage)) location.hash = "home";
+    else if (keepDeck) {
+      selected = selected.map((item) => {
+        const fresh = next.products.find((product) => product.id === item.id);
+        return fresh ? { ...fresh, reasons: item.reasons } : item;
+      });
+      document.querySelectorAll("#products article").forEach((card) => {
+        const product = selected.find((item) => item.id === card.dataset.productId);
+        if (product) card.querySelector(".product-bottom strong").textContent = money(displayPrice(product));
+      });
+    }
     else if (["recommendations", "terminal", "results"].includes(currentPage)) location.hash = mode === "find" ? "find" : "discover";
   }
   if (!changed) {
@@ -205,6 +224,7 @@ function showPage() {
   if (currentPage !== page) exposure = null;
   if (page === "photos") findContext = null;
   currentPage = page;
+  hideDeckEnd();
   document.querySelectorAll("[data-page]").forEach((section) => { section.hidden = section.dataset.page !== page; });
   document.body.dataset.mode = ["home", "choice", "inventory"].includes(page) ? "" : mode;
   document.querySelector("#switch-mode").hidden = !mode || ["home", "choice", "inventory"].includes(page);
@@ -231,7 +251,7 @@ async function ensureShown() {
   const product = activeProduct();
   if (!product || !["recommendations", "terminal"].includes(currentPage)) return false;
   if (exposure?.productId === product.id) return exposure.promise;
-  const task = { productId: product.id, id: crypto.randomUUID().replaceAll("-", ""), promise: null, decision: null, saved: false };
+  const task = { productId: product.id, id: exposureId(), promise: null, decision: null, saved: false };
   exposure = task;
   task.promise = api("/api/commerce/events", { product_id: product.id, exposure_id: task.id, type: "shown" })
     .then(() => true).catch((problem) => {
@@ -244,6 +264,16 @@ async function ensureShown() {
 function isCurrentExposure(task) {
   return task && exposure === task && activeProduct()?.id === task.productId &&
     ["recommendations", "terminal"].includes(currentPage) && state?.consent && !consentUpdateInProgress;
+}
+function showDeckEnd() {
+  const panel = document.querySelector("#deck-end");
+  if (!panel || mode !== "discover" || currentPage !== "recommendations") return;
+  panel.hidden = false;
+  document.querySelector("#deck-end-browse").focus({ preventScroll: true });
+}
+function hideDeckEnd() {
+  const panel = document.querySelector("#deck-end");
+  if (panel && !panel.hidden) panel.hidden = true;
 }
 function updateProductControls() {
   const cards = [...document.querySelectorAll("#products article")];
@@ -276,7 +306,7 @@ function updateProductControls() {
     const card = cards[index]; card.querySelector(".product-bottom strong").textContent = money(displayPrice(product));
     document.querySelector("#catalog-source").textContent = reservationDemoEnabled
       ? `${sourceLabel(product)}. The price is provisional and follows the number of people; it can rise again if someone cancels. No payment, no locked price, no shipping.`
-      : "Images are licensed stock. Products and USD prices are demo samples. They do not show a real sale or the real material.";
+      : "Images are licensed stock. Products and HKD prices are demo samples. They do not show a real sale or the real material.";
   }
   exposureObserver.disconnect();
   if (cards[index] && ["recommendations", "terminal"].includes(currentPage)) exposureObserver.observe(cards[index]);
@@ -333,7 +363,11 @@ async function interest(kind, advance = true, dragX = 0) {
     if (kind === "saved") task.saved = true; else task.decision = kind;
     state.taste = result.taste; renderGemId();
     notify(kind === "saved" ? "Saved. Your design taste is updated." : kind === "right" ? "Liked. Taste stats are updated." : "Skipped. Taste stats are updated.");
-    if (advance && activeProduct()?.id === product.id && exposure === task) moveProduct(1, dragX);
+    if (advance && activeProduct()?.id === product.id && exposure === task) {
+      const lastCard = index === selected.length - 1;
+      moveProduct(1, dragX);
+      if (lastCard) showDeckEnd();
+    }
   } catch (problem) {
     if (isCurrentExposure(task)) notify(problem.message);
     else console.warn("Discarded interest error after leaving the card:", problem.message);
@@ -342,7 +376,7 @@ async function interest(kind, advance = true, dragX = 0) {
 }
 function rank(answers, vision = null) {
   const style = answers.style !== "unknown" ? answers.style : answers.outfit || "unknown";
-  const budgetLimit = { low: 40, mid: 70, high: 100 }[answers.budget];
+  const budgetLimit = { low: 150, mid: 300, high: 500 }[answers.budget];
   return state.products.filter((product) => (answers.category === "unknown" || product.category === answers.category) &&
     (answers.maxBudget === undefined || product.price <= answers.maxBudget) &&
     (budgetLimit === undefined || product.price <= budgetLimit))
@@ -368,17 +402,17 @@ function rank(answers, vision = null) {
 }
 function parseFind() {
   const answers = { ...Object.fromEntries(new FormData(document.querySelector("#find-form"))), metal: "unknown", outfit: "unknown" };
-  const query = document.querySelector("#find-query").value.trim();
-  if (/人民币|港币|港元|欧元|英镑|日元|HK\s*\$|[¥￥€£₹]|(?<!美)元|\b(?:cny|rmb|hkd|eur|gbp|jpy)\b/i.test(query)) throw new Error("Stock prices are in USD only. We do not convert other currencies.");
+  const query = document.querySelector("#find-query").value.trim().replace(/HK\s*\$|HKD|港币|港元/gi, "$");
+  if (/人民币|欧元|英镑|日元|[¥￥€£₹]|(?<!美)元|\b(?:cny|rmb|eur|gbp|jpy)\b/i.test(query)) throw new Error("Stock prices are in HKD only. We do not convert other currencies.");
   const budgetQuery = query.replace(/\d{1,3}(?:,\d{3})+(?!\d)/g, (number) => number.replaceAll(",", ""));
-  const matches = [...budgetQuery.matchAll(/(?:预算|上限|budget)\s*[:：]?\s*(?:USD\s*|\$\s*)?([+-]?\d+(?:\.\d+)?)(?![\d.,a-z+-]|\s*[万千])/gi),
-    ...budgetQuery.matchAll(/(?:\$|\bUSD)\s*([+-]?\d+(?:\.\d+)?)(?![\d.,a-z+-]|\s*[万千])/gi),
-    ...budgetQuery.matchAll(/(?<![\d.,a-z+-])([+-]?\d+(?:\.\d+)?)(?![\d.,a-z+-])\s*(?:美元|\bUSD\b)/gi)];
+  const matches = [...budgetQuery.matchAll(/(?:预算|上限|budget)\s*[:：]?\s*(?:USD\s*|\$\s*)?([+-]?\d+(?:\.\d+)?)(?![a-z+-]|\d|[.,]\d|\s*[万千])/gi),
+    ...budgetQuery.matchAll(/(?:\$|\bUSD)\s*([+-]?\d+(?:\.\d+)?)(?![a-z+-]|\d|[.,]\d|\s*[万千])/gi),
+    ...budgetQuery.matchAll(/(?<![\d.,a-z+-])([+-]?\d+(?:\.\d+)?)(?![a-z+-]|\d|[.,]\d)\s*(?:美元|\bUSD\b|\$)/gi)];
   const budgets = new Set(matches.map((match) => Number(match[1])));
   if (budgets.size > 1) throw new Error("More than one budget found. Keep one cap.");
-  if (!budgets.size && /预算|上限|budget|\$|美元|\busd/i.test(query)) throw new Error("Cannot read the budget. Use “budget 50” or the fields below.");
+  if (!budgets.size && /预算|上限|budget|\$|美元|\busd|hkd/i.test(query)) throw new Error("Cannot read the budget. Use “budget 300” or the fields below.");
   answers.maxBudget = budgets.size ? [...budgets][0] : Number(answers.maxBudget);
-  if (!Number.isSafeInteger(answers.maxBudget) || answers.maxBudget < 1 || answers.maxBudget > 1000000) throw new Error("Budget must be a whole number from 1 to 1,000,000 USD.");
+  if (!Number.isSafeInteger(answers.maxBudget) || answers.maxBudget < 1 || answers.maxBudget > 1000000) throw new Error("Budget must be a whole number from 1 to 1,000,000 HKD.");
   for (const [field, patterns] of [
     ["category", [["ring", /戒指|钻戒|\brings?\b/i], ["necklace", /项链|吊坠|necklace/i], ["earrings", /耳饰|耳环|耳钉|earrings?/i], ["bracelet", /手链|手镯|bracelets?/i]]],
     ["style", [["minimal", /简约|极简|minimal/i], ["romantic", /浪漫|温柔|romantic/i], ["bold", /个性|醒目|\bbold\b/i]]],
@@ -395,16 +429,49 @@ async function refreshDashboard() {
   try {
     const result = await api("/api/commerce/dashboard");
     if (requestVersion !== dashboardRequestVersion || actionVersion !== mutationVersion || pendingWrites) return;
-    document.querySelector("#dashboard-totals").textContent = reservationDemoEnabled
-      ? `${result.reserved} demo reservations · no payment, no confirmed sale`
-      : `Views ${result.products.reduce((sum, item) => sum + item.shown, 0)} · Likes ${result.products.reduce((sum, item) => sum + item.right, 0)} · Saves ${result.products.reduce((sum, item) => sum + item.saved, 0)}`;
+    const totalViews = result.products.reduce((sum, item) => sum + item.shown, 0);
+    const totalLikes = result.products.reduce((sum, item) => sum + item.right, 0);
+    const totalSaves = result.products.reduce((sum, item) => sum + item.saved, 0);
+    const totals = [["Views", totalViews], ["Likes", totalLikes],
+      reservationDemoEnabled ? ["Reservations", result.reserved] : ["Saves", totalSaves]];
+    document.querySelector("#dashboard-totals").replaceChildren(...totals.map(([label, value]) => {
+      const box = document.createElement("div"); box.className = "dashboard-total";
+      const strong = document.createElement("strong"); strong.textContent = value;
+      const span = document.createElement("span"); span.textContent = label;
+      box.append(strong, span); return box;
+    }));
+    const overlooked = result.products.filter((product) => product.overlooked);
+    document.querySelector("#overlooked-summary").textContent = overlooked.length
+      ? `${overlooked.length} piece${overlooked.length === 1 ? "" : "s"} the supplier did not expect to sell ${overlooked.length === 1 ? "is" : "are"} in the top 3 by want rate: ${overlooked.map((product) => product.name).join(", ")}. Early signal, not a prediction.`
+      : `No overlooked piece yet. A piece needs at least ${result.min_views} views to count.`;
     document.querySelector("#dashboard-rows").replaceChildren(...result.products.map((product) => {
       const row = document.createElement("tr"); row.dataset.productId = product.id;
-      const values = [product.name + " (sample)", product.shown, product.right,
-        product.want_rate === null ? "—" : `${(product.want_rate * 100).toFixed(1)}%`, product.saved];
-      if (reservationDemoEnabled) values.push(product.reserved,
-        `${product.reserved}/${product.case_size}${product.threshold_reached ? " · at least one case" : ""}`);
-      values.forEach((value) => { const cell = document.createElement("td"); cell.textContent = value; row.append(cell); });
+      const nameCell = document.createElement("td"); nameCell.textContent = product.name + " (sample)";
+      if (product.overlooked) {
+        const badge = document.createElement("span"); badge.className = "overlooked-badge";
+        badge.textContent = "Overlooked · higher want rate than expected"; nameCell.append(badge);
+      }
+      const wantCell = document.createElement("td");
+      wantCell.textContent = product.want_rate === null ? "—" : `${(product.want_rate * 100).toFixed(1)}%`;
+      if (product.small_sample) {
+        const small = document.createElement("span"); small.className = "small-sample";
+        small.textContent = "early signal, small sample"; wantCell.append(small);
+      }
+      row.append(nameCell);
+      [product.shown, product.right, wantCell, product.saved].forEach((value) => {
+        if (typeof value === "object") { row.append(value); return; }
+        const cell = document.createElement("td"); cell.textContent = value; row.append(cell);
+      });
+      if (reservationDemoEnabled) {
+        const reservedCell = document.createElement("td"); reservedCell.textContent = product.reserved;
+        const bar = document.createElement("span"); bar.className = "case-bar";
+        const fill = document.createElement("i"); fill.style.width = `${Math.min(100, product.reserved / product.case_size * 100)}%`;
+        bar.append(fill); reservedCell.append(bar); row.append(reservedCell);
+        const caseCell = document.createElement("td");
+        caseCell.textContent = `${product.case_size}${product.threshold_reached ? " · case reached" : ""}`;
+        const priceCell = document.createElement("td"); priceCell.textContent = money(product.current_price);
+        row.append(caseCell, priceCell);
+      }
       return row;
     }));
     document.querySelector("#dashboard-error").textContent = "";
@@ -417,7 +484,7 @@ async function refreshDashboard() {
 const questions = {
   preferences: [
     ["category", "Which jewellery type?", categories], ["style", "Which style do you like?", styles],
-    ["metal", "Which metal colour?", metals], ["budget", "Highest budget?", { low: "$40", mid: "$70", high: "$100", unknown: "No limit" }]
+    ["metal", "Which metal colour?", metals], ["budget", "Highest budget?", { low: "HK$150", mid: "HK$300", high: "HK$500", unknown: "No limit" }]
   ],
   lifestyle: [
     ["energy", "On a day off, you prefer?", { quiet: "Time alone", social: "Time with friends", unknown: "Not sure" }],
@@ -523,7 +590,7 @@ function startAnalysis(retry = false) {
 }
 function renderProfile(answers, vision) {
   const style = answers.style !== "unknown" ? answers.style : answers.outfit;
-  const budget = answers.budget === "unknown" ? "No limit" : { low: "≤ $40", mid: "≤ $70", high: "≤ $100" }[answers.budget];
+  const budget = answers.budget === "unknown" ? "No limit" : { low: "≤ HK$150", mid: "≤ HK$300", high: "≤ HK$500" }[answers.budget];
   if (mode === "find") document.querySelector("#find-summary").textContent =
     `Brief: ${categories[answers.category]} · budget ${budget} (sample price) · ${styles[style]} · ${occasions[answers.occasion]}.`;
   document.querySelector("#profile-title").textContent = style === "unknown" ? "Still exploring freely" : `${styles[style]} taste`;
@@ -622,8 +689,8 @@ document.querySelector("#invite-friends").addEventListener("click", async () => 
       await navigator.share({ title: "GEMDROP · Reserve with me", text: text.slice(0, text.lastIndexOf("\n")), url });
       notify("Share is open. Choose a friend to invite.");
     } else if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text); notify("Invite text and link copied. The local link opens only on this computer.");
-    } else { box.focus(); box.select(); notify("Copy the invite text and link below. The local link opens only on this computer."); }
+      await navigator.clipboard.writeText(text); notify("Invite text and link copied. Send it to a friend.");
+    } else { box.focus(); box.select(); notify("Copy the invite text and link below."); }
   } catch (problem) {
     notify(problem.name === "AbortError" ? "Share cancelled. You can still copy the invite below." : `Share is not available: ${problem.message}. Copy the invite text below.`);
     box.focus(); box.select();
@@ -656,7 +723,8 @@ deck.addEventListener("pointerup", (event) => {
 deck.addEventListener("pointercancel", clearDrag); deck.addEventListener("lostpointercapture", clearDrag);
 document.querySelector("#inventory-select-all").addEventListener("click", () => {
   const inputs = [...document.querySelectorAll("#inventory-products input")]; const checked = !inputs.every((input) => input.checked);
-  inputs.forEach((input) => { input.checked = checked; }); document.querySelector("#inventory-output").hidden = true; document.querySelector("#inventory-error").textContent = "";
+  inputs.forEach((input, index) => { input.checked = checked && index < 9; }); document.querySelector("#inventory-output").hidden = true; document.querySelector("#inventory-error").textContent = "";
+  document.querySelector("#ai-stock-status").textContent = checked && inputs.length > 9 ? "Select all ticks the first 9 designs, because the model reads up to 9 at one time." : "";
   updateAIViews();
 });
 document.querySelector("#inventory-products").addEventListener("change", () => {
@@ -723,6 +791,7 @@ document.querySelectorAll("[data-ai]").forEach((button) => button.addEventListen
   const snapshot = aiSnapshot(kind), cacheKey = `${kind}:${snapshot.key}`;
   const generation = aiGeneration;
   if (kind === "stock" && !snapshot.payload.ids.length) { status.textContent = "Choose at least one sample product first."; return; }
+  if (kind === "stock" && snapshot.payload.ids.length > 9) { status.textContent = `The model reads up to 9 designs at one time. You chose ${snapshot.payload.ids.length}. Clear some first.`; return; }
   if (kind === "profile" && !state.taste.signal_count) { status.textContent = "Like, skip or save designs in Discover first."; return; }
   if (kind === "match" && (!snapshot.payload || !snapshot.payload.ids.length)) { status.textContent = "Enter a clear brief in Find and get candidates first."; return; }
   button.disabled = true; aiPending.set(kind, snapshot.key);
@@ -751,7 +820,7 @@ document.querySelectorAll("[data-ai]").forEach((button) => button.addEventListen
     status.textContent = "The model result passed the schema check. For reference only. The same data is not requested again.";
   } catch (problem) {
     if (generation === aiGeneration && aiSnapshot(kind).key === snapshot.key)
-      status.textContent = `Analysis not finished: ${problem.message} You can keep browsing with the basic matches; try again later.`;
+      status.textContent = `Analysis not finished: ${problem.message} ${kind === "stock" ? "The tag list did not change. Try again." : kind === "profile" ? "Your taste card did not change. Try again." : "You can keep browsing with the basic matches; try again later."}`;
     else console.warn("Discarded outdated AI error:", problem.message);
   }
   finally { button.disabled = false; aiPending.delete(kind); }
@@ -766,6 +835,27 @@ document.querySelector("#generate-drops").addEventListener("click", () => {
   document.querySelector("#inventory-output").hidden = false;
 });
 document.querySelector("#refresh-dashboard").addEventListener("click", refreshDashboard);
+document.querySelector("#upload-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget, status = document.querySelector("#upload-status");
+  const button = form.querySelector('button[type="submit"]');
+  const data = new FormData(form);
+  const passcode = String(data.get("passcode") || "").trim(); data.delete("passcode");
+  button.disabled = true; status.textContent = "Tagging the photo with the model. Wait up to 35 seconds.";
+  try {
+    const response = await fetch("/api/supplier/upload", { method: "POST", body: data,
+      headers: passcode ? { "X-Supplier-Passcode": passcode } : {} });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(typeof result?.error === "string" ? result.error : `Upload failed (HTTP ${response.status}).`);
+    const product = result.product;
+    status.textContent = `“${product.name}” is tagged as ${styles[product.styles[0]]} · ${metals[product.metals[0]]} · ${occasions[product.occasions[0]]} and added to the stock list.`;
+    form.reset();
+    applyState(await api("/api/commerce/state"));
+    await refreshDashboard();
+  } catch (problem) {
+    status.textContent = `Upload not finished: ${problem.message}`;
+  } finally { button.disabled = false; }
+});
 document.querySelector("#reset-demo").addEventListener("click", async (event) => {
   const button = event.currentTarget; button.disabled = true;
   try {
@@ -816,6 +906,13 @@ document.querySelector("#results-next").addEventListener("click", async (event) 
   if (analysis !== task || profile !== snapshot || currentPage !== "results") return;
   if (reportReady) location.hash = mode === "find" ? "terminal" : "recommendations";
 });
+document.querySelector("#deck-end-close").addEventListener("click", () => {
+  hideDeckEnd();
+  document.querySelector("#product-status").focus({ preventScroll: true });
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !document.querySelector("#deck-end").hidden) hideDeckEnd();
+});
 window.addEventListener("hashchange", () => { clearDrag(); showPage(); });
 setInterval(() => { if (analysis?.status === "pending") updateAnalysisStatus(); }, 1000);
 setInterval(async () => {
@@ -832,7 +929,7 @@ setInterval(async () => {
     else console.warn("Discarded outdated catalogue error:", problem.message);
   }
   finally { pollBusy = false; }
-}, 3000);
+}, 1500);
 async function initialize() {
   updateConsentControls();
   try {

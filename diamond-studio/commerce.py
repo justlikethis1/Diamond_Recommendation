@@ -14,6 +14,17 @@ THEMES = [
 ]
 
 
+CASE_SIZE = 6
+TIER_RATIOS = ((2, 80), (4, 65), (6, 50))  # quantity, percent of the sample price
+MIN_VIEWS = 8
+
+
+def tier_rows(price):
+    """Demo tiers in whole dollars: 2 / 4 / 6 people, 20% / 35% / 50% off."""
+    return [{"quantity": quantity, "price_cents": round(price * percent / 100) * 100}
+            for quantity, percent in TIER_RATIOS]
+
+
 class CommerceError(ValueError):
     def __init__(self, message, status=400):
         super().__init__(message)
@@ -58,18 +69,28 @@ def initialize(path):
         if db.execute("SELECT 1 FROM meta WHERE key='revision'").fetchone() is None:
             products = json.loads((ROOT / "catalog.json").read_text(encoding="utf-8"))
             for product in products:
-                cents = round(product["price"] * 100)
+                tiers = tier_rows(product["price"])
                 db.execute("INSERT INTO products VALUES (?,?,?,?,?,?,?,?,?)", (
-                    product["id"], json.dumps(product, ensure_ascii=False), 0, 0, 2,
-                    json.dumps([{"quantity": 2, "price_cents": cents * 95 // 100},
-                                {"quantity": 4, "price_cents": cents * 90 // 100}]),
-                    None, None, "sample",
+                    product["id"], json.dumps(product, ensure_ascii=False), 0, tiers[-1]["price_cents"],
+                    CASE_SIZE, json.dumps(tiers), None, None, "sample",
                 ))
             db.execute("INSERT INTO meta VALUES ('revision','1')")
             db.execute("INSERT INTO meta VALUES ('themes',?)", (json.dumps(THEMES, ensure_ascii=False),))
         # Keep the sample product text in step with catalog.json. Interest and reservation counts stay.
         for product in json.loads((ROOT / "catalog.json").read_text(encoding="utf-8")):
             db.execute("UPDATE products SET data=? WHERE id=?", (json.dumps(product, ensure_ascii=False), product["id"]))
+
+
+def add_product(path, product):
+    """Add one product with the same sample tiers, then bump the revision so open pages sync."""
+    tiers = tier_rows(product["price"])
+    with connect(path) as db:
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("INSERT INTO products VALUES (?,?,?,?,?,?,?,?,?)", (
+            product["id"], json.dumps(product, ensure_ascii=False), 0, tiers[-1]["price_cents"],
+            CASE_SIZE, json.dumps(tiers), None, None, "sample",
+        ))
+        db.execute("UPDATE meta SET value=CAST(value AS INTEGER)+1 WHERE key='revision'")
 
 
 def client_id(db, cookie):
@@ -201,8 +222,18 @@ def dashboard(db):
         metrics.append({"id": row["id"], "name": product["name"], "shown": shown, "right": right,
                         "saved": counts.get("saved", 0), "reserved": quantity,
                         "want_rate": right / shown if shown else None, "case_size": row["case_size"],
-                        "threshold_reached": quantity >= row["case_size"], "source": "sample"})
-    return {"products": metrics, "reserved": sum(item["reserved"] for item in metrics)}
+                        "threshold_reached": quantity >= row["case_size"], "source": "sample",
+                        "expected_bestseller": bool(product.get("expected_bestseller")),
+                        "current_price": current_price(product, json.loads(row["tiers"]), quantity) / 100})
+    rated = [item for item in metrics if item["want_rate"] is not None and item["shown"] >= MIN_VIEWS]
+    rated.sort(key=lambda item: item["want_rate"], reverse=True)
+    top = {item["id"] for item in rated[:3]}
+    for item in metrics:
+        item["overlooked"] = item["id"] in top and not item["expected_bestseller"]
+        item["small_sample"] = item["want_rate"] is not None and item["shown"] < MIN_VIEWS
+    summary = [item for item in metrics if item["overlooked"]]
+    return {"products": metrics, "reserved": sum(item["reserved"] for item in metrics),
+            "overlooked": [item["id"] for item in summary], "min_views": MIN_VIEWS}
 
 
 def reset_demo(db):

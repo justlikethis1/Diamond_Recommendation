@@ -1,9 +1,13 @@
+import io
+import os
 import tempfile
 import unittest
 import uuid
 from pathlib import Path
 from unittest.mock import patch
 import json
+
+from PIL import Image
 
 import app
 import commerce
@@ -48,10 +52,12 @@ class CommerceTests(unittest.TestCase):
         dashboard = self.client.get("/api/commerce/dashboard", base_url=URL).json
         self.assertTrue(all(item["want_rate"] is None for item in dashboard["products"]))
 
-    def test_fashion_catalogue_uses_usd_sample_prices_and_includes_bracelets(self):
+    def test_fashion_catalogue_uses_hkd_sample_prices_and_includes_bracelets(self):
         products = self.state()["products"]
         self.assertEqual(len(products), 9)
-        self.assertTrue(all(20 <= item["price"] <= 100 for item in products))
+        self.assertTrue(all(140 <= item["price"] <= 700 for item in products))
+        self.assertEqual([tier["quantity"] for tier in products[0]["tiers"]], [2, 4, 6])
+        self.assertEqual(products[0]["case_size"], 6)
         self.assertEqual({item["category"] for item in products}, {"ring", "necklace", "earrings", "bracelet"})
         self.assertTrue(all(item["image"].startswith("/assets/jewelry/pexels-") for item in products))
 
@@ -140,10 +146,11 @@ class CommerceTests(unittest.TestCase):
         signal = self.shown()
         self.post("events", {**signal, "type": "saved"})
         response = self.client.get("/api/commerce/dashboard", base_url=URL)
-        self.assertEqual(set(response.json), {"products", "reserved"})
+        self.assertEqual(set(response.json), {"products", "reserved", "overlooked", "min_views"})
         self.assertEqual(set(response.json["products"][0]), {
             "id", "name", "shown", "right", "saved", "reserved", "want_rate",
-            "case_size", "threshold_reached", "source",
+            "case_size", "threshold_reached", "source", "expected_bestseller",
+            "current_price", "overlooked", "small_sample",
         })
         with commerce.connect(app.app.config["COMMERCE_DB"]) as db:
             identifier = db.execute("SELECT id FROM clients LIMIT 1").fetchone()["id"]
@@ -165,6 +172,44 @@ class CommerceTests(unittest.TestCase):
     def ai(self, kind, payload):
         return self.client.post("/api/ai/" + kind, json={**payload, "consent": True},
                                 base_url=URL, headers={"Origin": URL})
+
+    def upload(self, name="Test ring", price="450"):
+        buffer = io.BytesIO()
+        Image.new("RGB", (80, 80), "red").save(buffer, "JPEG")
+        buffer.seek(0)
+        return self.client.post("/api/supplier/upload", data={
+            "image": (buffer, "ring.jpg"), "name": name, "price": price,
+        }, base_url=URL, headers={"Origin": URL}, content_type="multipart/form-data")
+
+    @patch("app.vision_tags")
+    def test_supplier_upload_adds_a_tagged_product_with_the_same_tiers(self, vision):
+        vision.return_value = {"category": "ring", "styles": ["bold"], "metals": ["silver"],
+                               "occasions": ["daily"], "scales": ["balanced"],
+                               "texture": "geometric", "summary": "A bold ring with a wide band."}
+        before = self.state()["revision"]
+        with patch.dict("os.environ", {"DEEPSEEK_API_KEY": "test-key"}):
+            response = self.upload()
+        self.assertEqual(response.status_code, 200)
+        identifier = response.json["product"]["id"]
+        written = Path(app.ROOT) / "assets" / "jewelry" / f"{identifier}.jpg"
+        try:
+            state = self.state()
+            self.assertEqual(len(state["products"]), 10)
+            added = next(item for item in state["products"] if item["id"] == identifier)
+            self.assertEqual((added["price"], added["category"], added["styles"]), (450, "ring", ["bold"]))
+            self.assertEqual((added["case_size"], [tier["price"] for tier in added["tiers"]]), (6, [360, 292, 225]))
+            self.assertGreater(state["revision"], before)
+            self.assertTrue(written.exists())
+        finally:
+            if written.exists():
+                os.remove(written)
+
+    def test_supplier_upload_needs_name_price_and_key(self):
+        self.assertEqual(self.upload(name="").status_code, 400)
+        self.assertEqual(self.upload(price="0").status_code, 400)
+        with patch.dict("os.environ", {"DEEPSEEK_API_KEY": ""}):
+            self.assertEqual(self.upload().status_code, 503)
+        self.assertEqual(len(self.state()["products"]), 9)
 
     @patch("app.deepseek_json")
     def test_stock_ai_is_structured_and_sends_only_sample_images(self, model):
