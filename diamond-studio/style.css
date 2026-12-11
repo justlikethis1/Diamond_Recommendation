@@ -601,3 +601,9 @@ body[data-look][data-mode="find"] .find-fields{grid-template-columns:repeat(2,mi
 .deck-end-actions .button:hover{background:#bfdc94}
 html,body{overscroll-behavior-y:contain}
 #products{touch-action:pan-y}
+
+/* Drop timing signal on the supplier page. Read only, so the colours stay quiet. */
+.drop-signal{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.72rem;letter-spacing:.04em;text-transform:uppercase;border:1px solid var(--line);background:#fff;color:var(--ink)}
+.drop-signal.drop{background:var(--sage);border-color:var(--ink);font-weight:600}
+.drop-signal.full{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.drop-timing table td:last-child{color:var(--muted)}

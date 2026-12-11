@@ -424,6 +424,24 @@ function parseFind() {
   }
   return answers;
 }
+async function refreshDropTiming() {
+  const body = document.querySelector("#drop-timing-rows"), note = document.querySelector("#drop-timing-error");
+  if (!body) return;
+  try {
+    const result = await api("/api/commerce/drops");
+    body.replaceChildren(...result.products.map((item) => {
+      const row = document.createElement("tr");
+      const name = document.createElement("td"); name.textContent = item.name;
+      const signal = document.createElement("td"); const badge = document.createElement("span");
+      badge.className = `drop-signal ${item.decision}`;
+      badge.textContent = item.decision === "drop" ? "Drop now" : item.decision === "full" ? "Case full" : "Wait";
+      signal.append(badge);
+      const why = document.createElement("td"); why.textContent = item.reason;
+      row.append(name, signal, why); return row;
+    }));
+    note.textContent = "";
+  } catch (problem) { note.textContent = problem.message; }
+}
 async function refreshDashboard() {
   const requestVersion = ++dashboardRequestVersion, actionVersion = mutationVersion;
   try {
@@ -440,6 +458,7 @@ async function refreshDashboard() {
       const span = document.createElement("span"); span.textContent = label;
       box.append(strong, span); return box;
     }));
+    if (!document.querySelector("#drop-timing-rows").children.length) refreshDropTiming();
     const overlooked = result.products.filter((product) => product.overlooked);
     document.querySelector("#overlooked-summary").textContent = overlooked.length
       ? `${overlooked.length} piece${overlooked.length === 1 ? "" : "s"} the supplier did not expect to sell ${overlooked.length === 1 ? "is" : "are"} in the top 3 by want rate: ${overlooked.map((product) => product.name).join(", ")}. Early signal, not a prediction.`
@@ -861,6 +880,7 @@ document.querySelector("#generate-drops").addEventListener("click", () => {
   document.querySelector("#inventory-output").hidden = false;
 });
 document.querySelector("#refresh-dashboard").addEventListener("click", refreshDashboard);
+document.querySelector("#refresh-drops").addEventListener("click", refreshDropTiming);
 document.querySelector("#upload-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget, status = document.querySelector("#upload-status");

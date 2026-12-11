@@ -311,6 +311,29 @@ class CommerceTests(unittest.TestCase):
         self.assertEqual(len(self.state()["products"]), 9)
         self.assertTrue(all(item["quantity"] == 0 for item in self.state()["products"]))
 
+    def test_drop_timing_waits_without_data(self):
+        drops = self.client.get("/api/commerce/drops", base_url=URL).json
+        self.assertEqual(drops["window_hours"], 48)
+        self.assertEqual(len(drops["products"]), 9)
+        self.assertTrue(all(item["decision"] == "wait" for item in drops["products"]))
+        self.assertIn("0 of 8", drops["products"][0]["reason"])
+
+    def test_drop_timing_opens_on_real_pull_and_leaves_the_price_alone(self):
+        self.post("consent", {"accepted": True})
+        product = self.state()["products"][0]
+        for _ in range(8):
+            signal = self.shown(product=product["id"])
+            self.post("events", {**signal, "type": "right"})
+        self.assertEqual(self.post("reserve", {"product_id": product["id"], "active": True,
+                                                "exposure_id": signal["exposure_id"]}).status_code, 200)
+        before = self.state()["products"][0]["current_price"]
+        item = next(entry for entry in self.client.get("/api/commerce/drops", base_url=URL).json["products"]
+                    if entry["id"] == product["id"])
+        self.assertEqual((item["decision"], item["held"], item["views"]), ("drop", 1, 8))
+        self.assertIn("8 likes in 48 hours", item["reason"])
+        self.assertIn("50% of the gap", item["reason"])
+        self.assertEqual(self.state()["products"][0]["current_price"], before)
+
     def test_learner_needs_consent_and_learns_from_real_swipes(self):
         self.assertEqual(self.client.get("/api/learner", base_url=URL).status_code, 403)
         self.post("consent", {"accepted": True})
