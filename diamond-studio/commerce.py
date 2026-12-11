@@ -3,6 +3,7 @@ import re
 import sqlite3
 import uuid
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 
@@ -21,6 +22,7 @@ DROP_WINDOW_HOURS = 48
 DROP_MIN_VIEWS = 8
 DROP_MOMENTUM = 1.5
 DROP_GAP = 0.4
+DROP_HOURS = 24
 
 
 def tier_rows(price):
@@ -69,6 +71,12 @@ def initialize(path):
                 PRIMARY KEY(client,product)
             );
             CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS drop_windows (
+                product TEXT PRIMARY KEY REFERENCES products(id),
+                opens TEXT NOT NULL, closes TEXT NOT NULL,
+                tier_quantity INTEGER NOT NULL, price_cents INTEGER NOT NULL,
+                manual INTEGER NOT NULL DEFAULT 0
+            );
         """)
         if db.execute("SELECT 1 FROM meta WHERE key='revision'").fetchone() is None:
             products = json.loads((ROOT / "catalog.json").read_text(encoding="utf-8"))
@@ -166,11 +174,79 @@ def _choices(db, client, newest_first):
     return choices
 
 
+def _stamp(moment):
+    return moment.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _bump_revision(db):
+    db.execute("UPDATE meta SET value=CAST(value AS INTEGER)+1 WHERE key='revision'")
+
+
+def _expire_windows(db):
+    """End every window whose real deadline passed or whose tier is now full."""
+    removed = db.execute("""
+        DELETE FROM drop_windows
+        WHERE closes <= ?
+           OR tier_quantity <= (SELECT COUNT(*) FROM reservations r WHERE r.product = drop_windows.product)
+    """, (_stamp(datetime.now(timezone.utc)),)).rowcount
+    if removed:
+        _bump_revision(db)
+
+
+def _windows(db):
+    return {row["product"]: row for row in db.execute("SELECT * FROM drop_windows")}
+
+
+def window_view(window):
+    """What the customer page shows: a real price and a real closing time."""
+    closes = datetime.strptime(window["closes"], "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+    return {"price": window["price_cents"] / 100, "tier_quantity": window["tier_quantity"],
+            "closes_at": closes.isoformat().replace("+00:00", "Z"), "manual": bool(window["manual"])}
+
+
+def open_drop(db, product_id, hours=DROP_HOURS):
+    """Open the next price tier for a real, timed window. A person asks for it."""
+    if not isinstance(product_id, str) or type(hours) is not int or not 1 <= hours <= 72:
+        raise CommerceError("A drop window needs one design and 1 to 72 hours.")
+    _expire_windows(db)
+    row = db.execute("SELECT id,data,tiers,case_size FROM products WHERE id=?", (product_id,)).fetchone()
+    if not row:
+        raise CommerceError("This product does not exist. Refresh the page.", 409)
+    if db.execute("SELECT 1 FROM drop_windows WHERE product=?", (product_id,)).fetchone():
+        raise CommerceError("This design already has an open window. Close it first.", 409)
+    held = db.execute("SELECT COUNT(*) n FROM reservations WHERE product=?", (product_id,)).fetchone()["n"]
+    if held >= row["case_size"]:
+        raise CommerceError("The case is full, so no drop is needed.", 409)
+    upcoming = next((tier for tier in json.loads(row["tiers"]) if tier["quantity"] > held), None)
+    if upcoming is None:
+        raise CommerceError("The last tier is already open. There is no lower price to open.", 409)
+    rule = next(item for item in drop_timing(db)["products"] if item["id"] == product_id)
+    now = datetime.now(timezone.utc)
+    db.execute("INSERT INTO drop_windows VALUES (?,?,?,?,?,?)", (
+        product_id, _stamp(now), _stamp(now + timedelta(hours=hours)), upcoming["quantity"],
+        upcoming["price_cents"], 0 if rule["decision"] == "drop" else 1,
+    ))
+    _bump_revision(db)
+
+
+def close_drop(db, product_id):
+    """End a window early. The price goes back to what the reservations give."""
+    if not isinstance(product_id, str):
+        raise CommerceError("Choose one design.")
+    _expire_windows(db)
+    if not db.execute("SELECT 1 FROM drop_windows WHERE product=?", (product_id,)).fetchone():
+        raise CommerceError("This design has no open window.", 409)
+    db.execute("DELETE FROM drop_windows WHERE product=?", (product_id,))
+    _bump_revision(db)
+
+
 def drop_timing(db):
     """Read-only signal for one supplier question: open a drop now, or wait?
 
-    A rule, not a prediction. It never changes a price.
+    A rule, not a prediction. Opening a window is a separate, timed action.
     """
+    _expire_windows(db)
+    windows = _windows(db)
     counts = {row["product"]: row for row in db.execute(f"""
         SELECT product,
             SUM(CASE WHEN type='shown' AND created >= datetime('now','-{DROP_WINDOW_HOURS} hours') THEN 1 ELSE 0 END) AS views,
@@ -193,10 +269,13 @@ def drop_timing(db):
         lower = 0
         if upcoming is not None:
             lower = max((tier["quantity"] for tier in tiers if tier["quantity"] < upcoming["quantity"]), default=0)
+        window = windows.get(row["id"])
         signals.append({"id": row["id"], "name": product["name"], "held": held, "views": views, "likes": likes,
                         "next_price": None if upcoming is None else round(upcoming["price_cents"] / 100),
+                        "can_open": upcoming is not None and held < row["case_size"],
+                        "window": None if window is None else window_view(window),
                         **_drop_signal(views, likes, earlier_views, earlier_likes, held, upcoming, lower, row["case_size"])})
-    return {"window_hours": DROP_WINDOW_HOURS, "products": signals}
+    return {"window_hours": DROP_WINDOW_HOURS, "drop_hours": DROP_HOURS, "products": signals}
 
 
 def _drop_signal(views, likes, earlier_views, earlier_likes, held, upcoming, lower, case_size):
@@ -244,6 +323,8 @@ def current_price(product, tiers, quantity):
 
 
 def catalogue(db, client):
+    _expire_windows(db)
+    windows = _windows(db)
     counts = {row["product"]: row["n"] for row in db.execute(
         "SELECT product,COUNT(*) n FROM reservations GROUP BY product")}
     reserved = {row["product"] for row in db.execute("SELECT product FROM reservations WHERE client=?", (client,))}
@@ -256,7 +337,11 @@ def catalogue(db, client):
                        current_price=current_price(product, tiers, quantity) / 100,
                        tiers=[{"quantity": tier["quantity"], "price": tier["price_cents"] / 100} for tier in tiers],
                        deadline=None, expired=False, days_in_stock=None,
-                       source="sample", reserved=row["id"] in reserved)
+                       source="sample", reserved=row["id"] in reserved, drop_window=None)
+        if row["id"] in windows:
+            # A timed drop is the provisional price now. The tier list stays as it is.
+            product["current_price"] = windows[row["id"]]["price_cents"] / 100
+            product["drop_window"] = window_view(windows[row["id"]])
         result.append(product)
     return {"products": result, "themes": THEMES, "taste": taste(db, client),
             "consent": bool(db.execute("SELECT consent FROM clients WHERE id=?", (client,)).fetchone()["consent"]),
@@ -289,6 +374,7 @@ def record_event(db, client, payload):
 
 def reserve(db, client, payload):
     require_consent(db, client)
+    _expire_windows(db)
     product, active, exposure = (payload.get(key) for key in ("product_id", "active", "exposure_id"))
     if not isinstance(product, str) or type(active) is not bool:
         raise CommerceError("The reservation values are not valid.")
@@ -336,6 +422,7 @@ def dashboard(db):
 
 
 def reset_demo(db):
+    db.execute("DELETE FROM drop_windows")
     db.execute("DELETE FROM reservations")
     db.execute("DELETE FROM events")
     db.execute("UPDATE meta SET value=CAST(value AS INTEGER)+1 WHERE key='revision'")

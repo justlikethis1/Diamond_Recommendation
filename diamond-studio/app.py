@@ -505,6 +505,22 @@ def commerce_drops():
         return jsonify(error="Shared data is not available now. Try again later."), 503
 
 
+@app.post("/api/commerce/drops")
+def commerce_drop_action():
+    """Open or close one timed drop window. The supplier asks for it; no rule opens it alone."""
+    def action(db, _client):
+        payload = commerce_payload()
+        kind, product_id = payload.get("action"), payload.get("product_id")
+        if kind == "open":
+            commerce.open_drop(db, product_id, payload.get("hours", commerce.DROP_HOURS))
+        elif kind == "close":
+            commerce.close_drop(db, product_id)
+        else:
+            raise commerce.CommerceError("Choose open or close.")
+        return commerce.drop_timing(db)
+    return commerce_action(action)
+
+
 @app.get("/api/learner")
 def learner_state():
     """The small model, retrained from this browser's real swipes on every request."""
