@@ -31,6 +31,13 @@ const photos = {};
 const deckIndex = { preferences: 0, lifestyle: 0 };
 
 function notify(message) { document.querySelector("#system-notice").textContent = message; }
+function exposureId() {
+  if (globalThis.crypto?.randomUUID) return crypto.randomUUID().replaceAll("-", "");
+  const bytes = new Uint8Array(16);
+  if (globalThis.crypto?.getRandomValues) crypto.getRandomValues(bytes);
+  else for (let i = 0; i < 16; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+  return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 function money(value) { return `HK$${Number(value).toLocaleString("en-US", { maximumFractionDigits: 0 })}`; }
 function displayPrice(product) { return reservationDemoEnabled ? product.current_price : product.price; }
 function sourceLabel() { return reservationDemoEnabled ? "Sample product / sample terms" : "Design mock-up"; }
@@ -146,19 +153,31 @@ function applyState(next) {
   if (state && next.revision < state.revision) { console.warn("Discarded outdated catalogue response."); return; }
   const changed = state && state.revision !== next.revision;
   const revoked = state?.consent && !next.consent;
+  const keepDeck = reportReady && ["recommendations", "terminal"].includes(currentPage) && !revoked;
   if (!state || state.consent !== next.consent) consent.checked = next.consent;
   state = next;
   updateConsentControls();
   if (changed || revoked) {
-    aiCache.clear(); aiGeneration += 1; findContext = null;
+    aiCache.clear(); aiGeneration += 1;
     for (const kind of ["stock", "profile", "match"]) document.querySelector(`#ai-${kind}-status`).textContent = "";
-    reportReady = false; profile = null; selected = []; exposure = null; cancelAnalysis(); revision += 1;
+    if (!keepDeck) { reportReady = false; profile = null; selected = []; findContext = null; }
+    exposure = null; cancelAnalysis(); revision += 1;
     if (revoked) clearPhotoUploads();
     if (changed) {
       document.querySelector("#inventory-output").hidden = true;
       renderInventory(); renderDrops(document.querySelector("#discover-drops"), next.products, true);
     }
     if (revoked && !["home", "inventory"].includes(currentPage)) location.hash = "home";
+    else if (keepDeck) {
+      selected = selected.map((item) => {
+        const fresh = next.products.find((product) => product.id === item.id);
+        return fresh ? { ...fresh, reasons: item.reasons } : item;
+      });
+      document.querySelectorAll("#products article").forEach((card) => {
+        const product = selected.find((item) => item.id === card.dataset.productId);
+        if (product) card.querySelector(".product-bottom strong").textContent = money(displayPrice(product));
+      });
+    }
     else if (["recommendations", "terminal", "results"].includes(currentPage)) location.hash = mode === "find" ? "find" : "discover";
   }
   if (!changed) {
@@ -232,7 +251,7 @@ async function ensureShown() {
   const product = activeProduct();
   if (!product || !["recommendations", "terminal"].includes(currentPage)) return false;
   if (exposure?.productId === product.id) return exposure.promise;
-  const task = { productId: product.id, id: crypto.randomUUID().replaceAll("-", ""), promise: null, decision: null, saved: false };
+  const task = { productId: product.id, id: exposureId(), promise: null, decision: null, saved: false };
   exposure = task;
   task.promise = api("/api/commerce/events", { product_id: product.id, exposure_id: task.id, type: "shown" })
     .then(() => true).catch((problem) => {
