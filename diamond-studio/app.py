@@ -12,6 +12,7 @@ from flask import Flask, jsonify, request, send_from_directory
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 import commerce
+import learner
 
 
 ROOT = Path(__file__).resolve().parent
@@ -334,14 +335,17 @@ def fit_text(value, limit):
     if len(text) <= limit:
         return text
     cut = text[:limit - 1].rsplit(" ", 1)[0].rstrip(" ,.;:")
+    if len(cut) < limit * 0.6:
+        # One long word sits in the way. Cut inside it rather than show a stub.
+        cut = text[:limit - 1].rstrip(" ,.;:")
     return (cut or text[:limit - 1].rstrip()) + "\u2026"
 
 
 def fit_ai_text(kind, result):
     if not isinstance(result, dict):
         return result
-    fields = {"stock": (("summary", 80),), "profile": (("title", 24), ("summary", 160)),
-              "match": (("reason", 90),)}[kind]
+    fields = {"stock": (("summary", 80),), "profile": (("title", 32), ("summary", 200), ("reason", 90)),
+              "match": (("reason", 120),)}[kind]
     group = {"stock": "items", "profile": "evidence", "match": "matches"}[kind]
     items = result.get(group)
     targets = [result] + ([item for item in items if isinstance(item, dict)] if isinstance(items, list) else [])
@@ -355,6 +359,36 @@ def fit_ai_text(kind, result):
 
 def exact_fields(value, fields):
     return isinstance(value, dict) and set(value) == set(fields)
+
+
+ACTION_VERBS = {"right": "liked", "saved": "saved", "passed": "skipped"}
+
+
+def support_sentence(tag, context):
+    """A reason built from one real choice, used when the model text names no real support."""
+    weight = context["taste"]["weights"].get(tag)
+    if weight is None:
+        return ""
+    wanted = {"passed"} if weight < 0 else {"right", "saved"}
+    for choice in context["choices"]:
+        if tag in choice["tags"] and choice["action"] in wanted:
+            return (f"{learner.WEIGHT_LABELS.get(tag, tag)} is {'low' if weight < 0 else 'high'} "
+                    f"because you {ACTION_VERBS[choice['action']]} the {choice['design']}.")
+    return ""
+
+
+def keep_evidence_true(result, context):
+    """Swap a reason that names no real supporting design for one that does."""
+    if not isinstance(result, dict) or not isinstance(result.get("evidence"), list):
+        return result
+    for item in result["evidence"]:
+        if not isinstance(item, dict) or not isinstance(item.get("reason"), str):
+            continue
+        named = [choice for choice in context["choices"] if choice["design"] in item["reason"]]
+        if any(item.get("tag") in choice["tags"] for choice in named):
+            continue
+        item["reason"] = support_sentence(item.get("tag"), context) or item["reason"]
+    return result
 
 
 def validate_ai_analysis(kind, result, context):
@@ -385,7 +419,7 @@ def validate_ai_analysis(kind, result, context):
     elif kind == "profile":
         if not exact_fields(result, ["title", "summary", "style", "evidence"]):
             raise AnalysisError("The taste card structure is not valid. Try again.")
-        if not ai_text(result["title"], 24) or not ai_text(result["summary"], 160):
+        if not ai_text(result["title"], 32) or not ai_text(result["summary"], 200):
             raise AnalysisError("The taste card text is not valid. Try again.")
         if result["style"] not in ("minimal", "romantic", "bold", "unknown"):
             raise AnalysisError("The taste card style is not valid. Try again.")
@@ -398,7 +432,7 @@ def validate_ai_analysis(kind, result, context):
         for item in evidence:
             if not exact_fields(item, ["tag", "reason"]) or not isinstance(item["tag"], str):
                 raise AnalysisError("The taste evidence format is not valid. Try again.")
-            if item["tag"] not in context["taste"]["weights"] or item["tag"] in seen or not ai_text(item["reason"], 60):
+            if item["tag"] not in context["taste"]["weights"] or item["tag"] in seen or not ai_text(item["reason"], 90):
                 raise AnalysisError("The taste evidence does not match a real choice. Try again.")
             seen.add(item["tag"])
     else:
@@ -412,7 +446,7 @@ def validate_ai_analysis(kind, result, context):
         for item in matches:
             if not exact_fields(item, ["id", "reason"]) or not isinstance(item["id"], str):
                 raise AnalysisError("A match result field is not valid. Try again.")
-            if item["id"] not in ids or item["id"] in seen or not ai_text(item["reason"], 90):
+            if item["id"] not in ids or item["id"] in seen or not ai_text(item["reason"], 120):
                 raise AnalysisError("A match result has an invalid product or reason. Try again.")
             seen.add(item["id"])
     return result
@@ -424,10 +458,11 @@ def ai_context(kind, payload):
         if kind != "stock":
             commerce.require_consent(db, client)
         state = commerce.catalogue(db, client)
+        choices = commerce.recent_choices(db, client) if kind == "profile" else []
     if kind == "profile":
         if not state["taste"]["signal_count"]:
             raise commerce.CommerceError("Like, skip or save designs in Discover before you build a taste card.", 422)
-        return {"taste": state["taste"]}
+        return {"taste": state["taste"], "choices": choices}
     ids = payload.get("ids")
     limit = 9 if kind == "stock" else 3
     if not isinstance(ids, list) or not 1 <= len(ids) <= limit:
@@ -459,6 +494,22 @@ def ai_context(kind, payload):
         "taste": state["taste"]}
 
 
+@app.get("/api/learner")
+def learner_state():
+    """The small model, retrained from this browser's real swipes on every request."""
+    try:
+        with commerce.connect(app.config["COMMERCE_DB"]) as db:
+            client = commerce.client_id(db, request.cookies.get("gemdrop_client"))
+            commerce.require_consent(db, client)
+            decisions = commerce.decisions(db, client)
+        return jsonify(learner.summarise(decisions))
+    except commerce.CommerceError as exc:
+        return jsonify(error=str(exc)), exc.status
+    except sqlite3.Error:
+        app.logger.exception("GEMDROP database operation failed")
+        return jsonify(error="Shared data is not available now. Try again later."), 503
+
+
 @app.post("/api/ai/<any(stock,profile,match):kind>")
 def ai_analysis(kind):
     try:
@@ -476,14 +527,14 @@ def ai_analysis(kind):
                                 "style": "minimal", "metal": "gold", "texture": "smooth",
                                 "occasion": "daily", "summary": "A styling tag from visible outline and colour only."}]},
             "profile": {"title": "Light design taste", "summary": "Summarises the recorded choices; no claim about personality.",
-                        "style": "unknown", "evidence": [{"tag": "style:minimal", "reason": "Based on the real weights."}]},
+                        "style": "unknown", "evidence": [{"tag": "style:minimal", "reason": "Minimal is high because you saved a named design."}]},
             "match": {"matches": [{"id": context.get("products", [{"id": "design-1"}])[0]["id"],
                                    "reason": "Explains the match from the given budget, type, style and occasion."}]},
         }
         instructions = {
             "stock": "Give each product a visible visual tag from the image with the marked product ID. Cover every ID once. style=minimal/romantic/bold/unknown; metal=gold/rose/silver/unknown; texture=smooth/organic/geometric/unknown; occasion=daily/special/social/unknown. Use unknown when unsure. Do not judge diamond authenticity, material or price, and do not predict sales. summary is at most 80 characters.",
-            "profile": "Summarise the many-sided taste from the anonymous tag weights and signal_count. title is at most 24 characters, summary at most 160 characters, evidence has 1–5 real tags with a reason of at most 60 characters. style is one minimal/romantic/bold with a positive weight, or unknown when clues are thin. Do not infer gender, personality, MBTI or identity. This is a summary of choices, not model training.",
-            "match": "Explain the full candidate set in the given input order. Do not add or remove IDs. Explain from the user budget, jewellery type, style, occasion and anonymous taste. Write prices as HK$. Each reason is at most 90 characters. Do not change prices or the budget, and do not promise the best time to buy, a full case, payment or shipping.",
+            "profile": "Summarise the many-sided taste from the anonymous tag weights, signal_count and the choices list. title is 2 to 4 words and at most 32 characters, summary is 2 short sentences and at most 160 characters, evidence has 1–5 real tags with a reason of at most 90 characters. Each evidence reason must name the design and the action from the choices list that explains the tag, for example 'Gold is high because you saved the Pearl Halo Ring.' Do not use the words 'rose' or 'right-swiped'. Name only designs in the choices list. style is one minimal/romantic/bold with a positive weight, or unknown when clues are thin. Do not infer gender, personality, MBTI or identity. This is a summary of choices, not model training.",
+            "match": "Explain the full candidate set in the given input order. Do not add or remove IDs. Explain from the user budget, jewellery type, style, occasion and anonymous taste. Write prices as HK$. Each reason is at most 100 characters. Do not change prices, the budget or the order. Do not promise the best time to buy, a full case, payment or shipping.",
         }
         content = []
         if kind == "stock":
@@ -506,6 +557,8 @@ def ai_analysis(kind):
         if os.environ.get("GEMDROP_DEBUG"):
             app.logger.warning("AI raw %s %s", kind, json.dumps(raw_result, ensure_ascii=False)[:2000])
         result = validate_ai_analysis(kind, fit_ai_text(kind, raw_result), context)
+        if kind == "profile":
+            result = keep_evidence_true(result, context)
         if kind == "match":
             by_id = {item["id"]: item for item in result["matches"]}
             result["matches"] = [by_id[product["id"]] for product in context["products"]]

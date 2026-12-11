@@ -11,6 +11,7 @@ from PIL import Image
 
 import app
 import commerce
+import learner
 
 
 URL = "http://127.0.0.1:5050"
@@ -238,9 +239,12 @@ class CommerceTests(unittest.TestCase):
             response = self.ai("profile", {})
         self.assertEqual(response.status_code, 200)
         context = json.loads(json.loads(model.call_args.args[0])["messages"][1]["content"])
-        self.assertEqual(set(context), {"taste"})
+        self.assertEqual(set(context), {"taste", "choices"})
         self.assertEqual(context["taste"]["signal_count"], 1)
         self.assertEqual(context["taste"]["weights"]["style:minimal"], 1)
+        self.assertEqual(len(context["choices"]), 1)
+        self.assertEqual(context["choices"][0]["action"], "right")
+        self.assertTrue(context["choices"][0]["design"])
 
     @patch("app.deepseek_json")
     def test_ai_match_keeps_only_budget_and_type_valid_candidates(self, model):
@@ -306,6 +310,27 @@ class CommerceTests(unittest.TestCase):
         self.assertEqual((response.status_code, response.json["code"]), (504, "ANALYSIS_TIMEOUT"))
         self.assertEqual(len(self.state()["products"]), 9)
         self.assertTrue(all(item["quantity"] == 0 for item in self.state()["products"]))
+
+    def test_learner_needs_consent_and_learns_from_real_swipes(self):
+        self.assertEqual(self.client.get("/api/learner", base_url=URL).status_code, 403)
+        self.post("consent", {"accepted": True})
+        self.assertEqual(self.client.get("/api/learner", base_url=URL).json["decisions"], 0)
+        for position in range(4):
+            signal = self.shown(product=self.state()["products"][position]["id"])
+            self.post("events", {**signal, "type": "right"})
+        learned = self.client.get("/api/learner", base_url=URL).json
+        self.assertEqual((learned["decisions"], learned["graded"]), (4, 2))
+        self.assertTrue(0 <= learned["hits"] <= learned["graded"])
+        self.assertTrue(learned["last"]["design"])
+        self.assertTrue(learned["weights"])
+
+    def test_learner_gives_positive_weight_to_designs_you_like(self):
+        first = self.state()["products"][0]
+        decisions = [{"design": first["name"], "tags": commerce.tags_of(first), "like": True}] * 6
+        result = learner.summarise(decisions)
+        self.assertTrue(commerce.tags_of(first))
+        self.assertTrue(any(item["value"] > 0 for item in result["weights"]))
+        self.assertLessEqual(len(result["weights"]), 5)
 
     @patch("app.deepseek_json")
     def test_ai_requires_upload_consent_and_profile_signals(self, model):

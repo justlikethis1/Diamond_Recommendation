@@ -136,6 +136,43 @@ def taste(db, client):
     return {"weights": weights, "signal_count": len(rows)}
 
 
+def tags_of(product):
+    """The tags that carry the visible style of one design."""
+    tags = [f"style:{value}" for value in product["styles"]]
+    tags += [f"metal:{value}" for value in product.get("metals", [])]
+    tags += [f"texture:{product.get('texture', 'unknown')}"]
+    tags += [f"occasion:{value}" for value in product["occasions"]]
+    return [tag for tag in tags if not tag.endswith(":unknown")]
+
+
+def _choices(db, client, newest_first):
+    order = "DESC" if newest_first else "ASC"
+    rows = db.execute(f"""
+        SELECT e.product,p.data,e.type FROM events e JOIN products p ON p.id=e.product
+        WHERE e.client=? AND e.type IN ('right','passed','saved')
+        ORDER BY e.id {order}
+    """, (client,)).fetchall()
+    seen, choices = set(), []
+    for row in rows:
+        if row["product"] in seen:
+            continue
+        seen.add(row["product"])
+        product = json.loads(row["data"])
+        choices.append({"design": product["name"], "action": row["type"], "tags": tags_of(product)})
+    return choices
+
+
+def recent_choices(db, client, limit=5):
+    """The last few real choices, newest first, so a taste summary can point at a design."""
+    return _choices(db, client, True)[:limit]
+
+
+def decisions(db, client):
+    """Every real choice in time order, for the small online learner."""
+    return [{"design": choice["design"], "tags": choice["tags"], "like": choice["action"] != "passed"}
+            for choice in _choices(db, client, False)]
+
+
 def current_price(product, tiers, quantity):
     price = round(product["price"] * 100)
     for tier in tiers:

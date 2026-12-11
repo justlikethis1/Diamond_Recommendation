@@ -746,17 +746,43 @@ function aiDescription(kind, analysis) {
   return "Model match note · rules still set the order\n" + analysis.matches.map((item) =>
     `${state.products.find((product) => product.id === item.id)?.name || item.id}：${item.reason}`).join("\n\n");
 }
+function learnerText(data) {
+  if (!data.decisions) return "No swipes yet. Like, save or skip a few designs first.";
+  const lines = [`Trained on ${data.decisions} ${data.decisions === 1 ? "swipe" : "swipes"} in this browser.`];
+  if (data.graded >= 3) lines.push(`Called ${data.hits} of ${data.graded} right. Each guess came before the swipe.`);
+  else lines.push("Not enough swipes to grade it yet. Keep going.");
+  if (data.last) {
+    const past = data.last.guess >= 65 ? "expected a like" : data.last.guess <= 35 ? "expected a skip" : "was unsure";
+    lines.push(`Last: ${data.last.design} — the model ${past}, and you ${data.last.liked ? "liked" : "skipped"} it.`);
+  }
+  if (data.weights.length) lines.push(`What it weighs most: ${data.weights.map((item) => `${item.label} ${item.value > 0 ? "+" : ""}${item.value}`).join(", ")}.`);
+  lines.push("Starts empty and learns from your swipes. No sales or demand claim.");
+  return lines.join("\n");
+}
+document.querySelector("#learner-run").addEventListener("click", async (event) => {
+  const button = event.currentTarget, status = document.querySelector("#learner-status"), output = document.querySelector("#learner-result");
+  button.disabled = true; status.textContent = "Reading your swipes.";
+  try {
+    const response = await fetch("/api/learner", { headers: { Accept: "application/json" } });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error || "The learner did not answer.");
+    output.textContent = learnerText(body);
+    status.textContent = "Guesses come from a short training run on your own swipes. Demo of the loop, not a trained product model.";
+  } catch (problem) {
+    output.textContent = ""; status.textContent = problem.message || "The learner did not answer.";
+  } finally { button.disabled = false; }
+});
 function validAIResult(result, kind, snapshot) {
   if (!exactObject(result, ["schema_version", "source", "kind", "analysis"]) ||
       result.schema_version !== 1 || result.source !== "model" || result.kind !== kind) return false;
   const value = result.analysis;
   if (kind === "profile") {
     return exactObject(value, ["title", "summary", "style", "evidence"]) &&
-      validText(value.title, 24) && validText(value.summary, 160) && Object.hasOwn(styles, value.style) &&
+      validText(value.title, 32) && validText(value.summary, 200) && Object.hasOwn(styles, value.style) &&
       (value.style === "unknown" || state.taste.weights[`style:${value.style}`] > 0) &&
       Array.isArray(value.evidence) && value.evidence.length >= 1 && value.evidence.length <= 5 &&
       value.evidence.every((item) => exactObject(item, ["tag", "reason"]) &&
-        typeof item.tag === "string" && Object.hasOwn(state.taste.weights, item.tag) && validText(item.reason, 60)) &&
+        typeof item.tag === "string" && Object.hasOwn(state.taste.weights, item.tag) && validText(item.reason, 90)) &&
       new Set(value.evidence.map((item) => item.tag)).size === value.evidence.length;
   }
   const key = kind === "stock" ? "items" : "matches";
@@ -765,7 +791,7 @@ function validAIResult(result, kind, snapshot) {
     if (!exactObject(item, kind === "stock" ? ["id", "style", "metal", "texture", "occasion", "summary"] : ["id", "reason"]) ||
         !snapshot.payload.ids.includes(item.id)) return false;
     return kind === "stock" ? Object.hasOwn(styles, item.style) && Object.hasOwn(metals, item.metal) &&
-      Object.hasOwn(textures, item.texture) && Object.hasOwn(occasions, item.occasion) && validText(item.summary, 80) : validText(item.reason, 90);
+      Object.hasOwn(textures, item.texture) && Object.hasOwn(occasions, item.occasion) && validText(item.summary, 80) : validText(item.reason, 120);
   });
   return validItems && new Set(value[key].map((item) => item.id)).size === value[key].length;
 }
