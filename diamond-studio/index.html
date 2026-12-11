@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#ffffff">
   <title>GEMDROP · Good design, just unseen</title>
-  <link rel="stylesheet" href="/style.css?v=5">
-  <script defer src="/app.js?v=5"></script>
+  <link rel="stylesheet" href="/style.css?v=8">
+  <script defer src="/app.js?v=8"></script>
 </head>
 <body data-reservations="visible" data-look="leaf">
   <header class="header">
@@ -73,8 +73,8 @@
     </div>
     <section class="page section-wrap" data-page="gemid" hidden>
       <div class="section-heading"><div><div class="eyebrow">CLIENT DASHBOARD / GEM ID</div><h1>Your taste, <em>and your finds.</em></h1><p>Likes, saves and skips keep updating your design taste. Style is not one thing.</p></div></div>
-      <article class="profile-main"><h2>Your taste so far</h2><p id="gemid-summary"></p><div id="gemid-tags" class="gemid-tags"></div></article><div class="stage-actions"><a id="gemid-back" class="back-link" href="#discover">← Back to browsing</a><a class="text-button" href="#home">Data use / withdraw consent ↗</a></div>
-      <details class="ai-panel"><summary>AI / Find your style (optional)</summary><p>Summarises your taste from the designs you like, save and skip.</p><label><input type="checkbox" data-ai-consent="profile">I agree that my anonymous taste goes to a large language model for a style analysis.</label><button class="button button-dark" type="button" data-ai="profile">Analyse my style ↗</button><p id="ai-profile-status" role="status"></p><pre id="ai-profile-result"></pre></details>
+      <article class="profile-main"><h2>Your taste so far</h2><p id="gemid-summary"></p><div id="gemid-tags" class="gemid-tags"></div></article><details class="ai-panel"><summary>Live learner / trained on this session's swipes</summary><p>A small model starts empty. Each like, save and skip in this browser changes its weights. It makes no claim about sales or demand.</p><button class="button button-dark" type="button" id="learner-run">Show what the model learned ↗</button><p id="learner-status" role="status"></p><pre id="learner-result"></pre></details><div class="stage-actions"><a id="gemid-back" class="back-link" href="#discover">← Back to browsing</a><a class="text-button" href="#home">Data use / withdraw consent ↗</a></div>
+      <details class="ai-panel"><summary>AI / Find your style (optional)</summary><p>Summarises your taste from the designs you like, save and skip.</p><label><input type="checkbox" data-ai-consent="profile">I agree that my anonymous taste and the names of the designs I chose go to a large language model for a style analysis.</label><button class="button button-dark" type="button" data-ai="profile">Analyse my style ↗</button><p id="ai-profile-status" role="status"></p><pre id="ai-profile-result"></pre></details>
       <section class="client-reservations" data-reservation-ui><h2>My demo reservations</h2><p class="catalog-note">Free reservations for this browser only. Not an order, no payment. Click a design to invite friends or cancel.</p><div id="my-reservations"></div></section>
     </section>
     <section class="page section-wrap" data-page="inventory" hidden>
