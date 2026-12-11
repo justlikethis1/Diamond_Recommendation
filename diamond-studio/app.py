@@ -319,6 +319,31 @@ def ai_text(value, limit):
     return isinstance(value, str) and 0 < len(value.strip()) <= limit
 
 
+def fit_text(value, limit):
+    """Shorten model text to the field limit at a word boundary."""
+    text = " ".join(value.split())
+    if len(text) <= limit:
+        return text
+    cut = text[:limit - 1].rsplit(" ", 1)[0].rstrip(" ,.;:")
+    return (cut or text[:limit - 1].rstrip()) + "\u2026"
+
+
+def fit_ai_text(kind, result):
+    if not isinstance(result, dict):
+        return result
+    fields = {"stock": (("summary", 80),), "profile": (("title", 24), ("summary", 160)),
+              "match": (("reason", 90),)}[kind]
+    group = {"stock": "items", "profile": "evidence", "match": "matches"}[kind]
+    items = result.get(group)
+    targets = [result] + ([item for item in items if isinstance(item, dict)] if isinstance(items, list) else [])
+    for target in targets:
+        for field, limit in fields:
+            value = target.get(field)
+            if isinstance(value, str):
+                target[field] = fit_text(value, limit)
+    return result
+
+
 def exact_fields(value, fields):
     return isinstance(value, dict) and set(value) == set(fields)
 
@@ -446,7 +471,7 @@ def ai_analysis(kind):
         instructions = {
             "stock": "Give each product a visible visual tag from the image with the marked product ID. Cover every ID once. style=minimal/romantic/bold/unknown; metal=gold/rose/silver/unknown; texture=smooth/organic/geometric/unknown; occasion=daily/special/social/unknown. Use unknown when unsure. Do not judge diamond authenticity, material or price, and do not predict sales. summary is at most 80 characters.",
             "profile": "Summarise the many-sided taste from the anonymous tag weights and signal_count. title is at most 24 characters, summary at most 160 characters, evidence has 1–5 real tags with a reason of at most 60 characters. style is one minimal/romantic/bold with a positive weight, or unknown when clues are thin. Do not infer gender, personality, MBTI or identity. This is a summary of choices, not model training.",
-            "match": "Explain the full candidate set in the given input order. Do not add or remove IDs. Explain from the user budget, jewellery type, style, occasion and anonymous taste. Each reason is at most 90 characters. Do not change prices or the budget, and do not promise the best time to buy, a full case, payment or shipping.",
+            "match": "Explain the full candidate set in the given input order. Do not add or remove IDs. Explain from the user budget, jewellery type, style, occasion and anonymous taste. Write prices as HK$. Each reason is at most 90 characters. Do not change prices or the budget, and do not promise the best time to buy, a full case, payment or shipping.",
         }
         content = []
         if kind == "stock":
@@ -465,7 +490,10 @@ def ai_analysis(kind):
             "thinking": {"type": "disabled"}, "response_format": {"type": "json_object"},
             "temperature": 0.2, "max_tokens": 2200 if kind == "stock" else 650,
         }, ensure_ascii=False).encode("utf-8")
-        result = validate_ai_analysis(kind, deepseek_json(body, key), context)
+        raw_result = deepseek_json(body, key)
+        if os.environ.get("GEMDROP_DEBUG"):
+            app.logger.warning("AI raw %s %s", kind, json.dumps(raw_result, ensure_ascii=False)[:2000])
+        result = validate_ai_analysis(kind, fit_ai_text(kind, raw_result), context)
         if kind == "match":
             by_id = {item["id"]: item for item in result["matches"]}
             result["matches"] = [by_id[product["id"]] for product in context["products"]]
