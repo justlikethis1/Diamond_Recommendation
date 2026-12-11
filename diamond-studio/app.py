@@ -223,6 +223,15 @@ def index():
     return send_from_directory(ROOT, "index.html")
 
 
+@app.after_request
+def no_stale_files(response):
+    """Phones must get the current page and script, not an old copy."""
+    if request.path == "/" or request.path.endswith((".html", ".css", ".js")):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+    return response
+
+
 @app.get("/<any(style.css,app.js):filename>")
 def assets(filename):
     return send_from_directory(ROOT, filename)
