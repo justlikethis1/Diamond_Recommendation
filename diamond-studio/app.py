@@ -224,6 +224,11 @@ def index():
     return send_from_directory(ROOT, "index.html")
 
 
+@app.get("/supplier")
+def supplier_page():
+    return send_from_directory(ROOT, "index.html")
+
+
 @app.after_request
 def no_stale_files(response):
     """Phones must get the current page and script, not an old copy."""

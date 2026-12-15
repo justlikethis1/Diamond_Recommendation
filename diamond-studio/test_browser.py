@@ -67,7 +67,7 @@ class GemdropBrowserTests(unittest.TestCase):
         self.assertEqual(response.status, 200)
         self.page.on("response", lambda response: self.failed_assets.append(response.url)
                      if response.status >= 400 and "/api/" not in response.url else None)
-        self.page.goto(self.url)
+        self.page.goto(self.url + "/#home")
         expect(self.page.locator("#start-button")).to_be_enabled()
 
     def tearDown(self):
@@ -126,10 +126,13 @@ class GemdropBrowserTests(unittest.TestCase):
         self.assertTrue(self.page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
 
     def open_photos(self):
-        # The page hides the photo links. Tests unhide one so the kept code can still be checked.
-        self.page.evaluate("document.querySelectorAll('a[href=\"#photos\"]').forEach((link) => { link.hidden = false; })")
-        self.page.locator('a[href="#photos"]:visible').first.click()
-        self.visible_page("photos")
+        # The photo step is out of the demo path. Tests reveal the kept section in the DOM.
+        self.page.evaluate("""() => {
+          document.querySelectorAll('[data-page]').forEach((section) => { section.hidden = section.dataset.page !== 'photos'; });
+          currentPage = 'photos';
+        }""")
+        expect(self.page.locator('[data-page="photos"]')).to_be_visible()
+        self.page.wait_for_timeout(150)
 
     def upload(self):
         self.open_photos()
@@ -647,7 +650,7 @@ class GemdropBrowserTests(unittest.TestCase):
         try:
             second = second_context.new_page()
             second.on("pageerror", lambda error: self.errors.append(str(error)))
-            second.goto(self.url)
+            second.goto(self.url + "/#home")
             self.choose("discover", second)
             self.open_drop(second)
             expect(second.locator("#reservation-progress")).to_contain_text("1 / 6")
@@ -688,7 +691,7 @@ class GemdropBrowserTests(unittest.TestCase):
     def test_questionnaire_without_photos_works_in_both_modes(self):
         for mode in ("discover", "find"):
             with self.subTest(mode=mode):
-                self.page.goto(self.url)
+                self.page.goto(self.url + "/#home")
                 self.choose(mode)
                 self.open_photos()
                 self.finish_questionnaire()
@@ -763,6 +766,7 @@ class GemdropBrowserTests(unittest.TestCase):
         self.visible_page("terminal")
         expect(self.page.locator("#find-summary")).to_contain_text("Earrings")
         self.page.locator("#terminal-back").click()
+        self.visible_page("find")
         self.open_photos()
         self.page.locator("#photos-next").click()
         self.visible_page("preferences")
@@ -855,7 +859,7 @@ class GemdropBrowserTests(unittest.TestCase):
         for width in (320, 390, 768):
             with self.subTest(width=width):
                 self.page.set_viewport_size({"width": width, "height": 844})
-                self.page.goto(self.url)
+                self.page.goto(self.url + "/#home")
                 self.no_overflow()
                 self.choose("discover")
                 self.no_overflow()
@@ -899,7 +903,7 @@ class GemdropBrowserTests(unittest.TestCase):
         expect(self.page.locator("#ai-stock-result")).to_contain_text("Model visual tags")
         self.page.locator('[data-ai="stock"]').click()
         self.assertEqual(calls, ["stock"])
-        self.page.goto(self.url)
+        self.page.goto(self.url + "/#home")
         self.choose("discover")
         self.open_drop()
         self.page.locator('[data-interest="right"]').click()
@@ -934,7 +938,7 @@ class GemdropBrowserTests(unittest.TestCase):
         expect(self.page.locator("#ai-stock-status")).to_contain_text("Analysis not finished")
         self.page.locator("#generate-drops").click()
         self.assertEqual(self.page.locator("#inventory-drops article").count(), 3)
-        self.page.goto(self.url)
+        self.page.goto(self.url + "/#home")
         self.choose("find")
         self.submit_find()
         self.visible_page("terminal")
@@ -1003,8 +1007,10 @@ class GemdropBrowserTests(unittest.TestCase):
         self.choose("discover")
         self.open_drop()
         expect(self.page.locator("#reservation-progress")).to_contain_text("4 / 6", timeout=7000)
-        for selector in ("#reserve-product", "#invite-friends", "#price-tiers", "#supplier-deadline"):
+        for selector in ("#reserve-product", "#invite-friends", "#price-tiers", "#capsule-rule"):
             expect(self.page.locator(selector)).to_be_visible()
+        expect(self.page.locator("#supplier-deadline")).to_be_hidden()
+        expect(self.page.locator("#drop-window")).to_be_hidden()
         expect(self.page.locator("#reserve-product")).to_have_text("Cancel reservation")
         expect(self.page.locator("#products article").first.locator(".product-bottom strong")).to_have_text("HK$200")
         expect(self.page.locator('[data-page="recommendations"]')).to_contain_text("reserve")
@@ -1019,6 +1025,21 @@ class GemdropBrowserTests(unittest.TestCase):
         self.assertEqual(self.page.locator(".supplier-dashboard .dashboard-scroll").first.locator("th:visible").count(), 8)
         self.assertEqual(self.page.locator("#dashboard-rows tr").first.locator("td").count(), 8)
         self.assertFalse(any("/api/commerce/reserve" in url for url in requests))
+
+    def test_demand_radar_is_the_landing_page_and_demo_path_stays_clean(self):
+        self.page.goto(self.url)
+        self.visible_page("inventory")
+        expect(self.page.locator("#dashboard-totals")).to_be_visible()
+        expect(self.page.locator(".nav-primary")).to_be_visible()
+        self.assertEqual(self.page.locator('a[href="#photos"]').count(), 0)
+        expect(self.page.locator(".drop-timing")).to_be_hidden()
+        expect(self.page.locator("#drop-timing-rows")).to_be_hidden()
+        self.page.goto(self.url + "/supplier")
+        expect(self.page.locator('[data-page="inventory"]')).to_be_visible()
+        expect(self.page).to_have_url(self.url + "/supplier#inventory")
+        self.page.goto(self.url + "/#photos")
+        expect(self.page.locator('[data-page="photos"]')).to_be_hidden()
+        self.assertEqual(self.page.locator(".dashboard-scroll:visible").count(), 1)
 
     def test_invitation_link_activates_reservation_flow(self):
         self.page.goto(self.url + "/?item=design-1#home")

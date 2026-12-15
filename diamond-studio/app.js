@@ -212,7 +212,10 @@ function setMode(nextMode) {
 }
 function showPage() {
   if (!state) return;
-  let page = location.hash.slice(1) || "home";
+  if (!location.hash || location.hash === "#") { location.replace("#inventory"); return; }
+  let page = location.hash.slice(1);
+  // The photo step is out of the demo path. Old links go back to the current view.
+  if (page === "photos") { location.replace(state.consent ? (mode === "find" ? "#find" : mode === "discover" ? "#discover" : "#choice") : "#inventory"); return; }
   if (["market", "fair", "dip"].includes(page)) { location.replace(mode === "find" && reportReady ? "#terminal" : "#choice"); return; }
   if (page === "insights") { location.replace("#results"); return; }
   if (!pages.includes(page)) { location.replace("#home"); return; }
@@ -243,7 +246,7 @@ function showPage() {
   const heading = document.querySelector(`[data-page="${page}"] h1`);
   if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
   window.scrollTo(0, 0);
-      document.title = `${{     home: "Unlock the unseen", choice: "Choose intent", discover: "Capsule Lab", find: "Find",     inventory: "Supplier dashboard", gemid: "GEM ID", terminal: "Matched designs", recommendations: "Designs for you", photos: "Optional photos", preferences: "Jewellery taste", lifestyle: "Your life", results: "Match report" }[page]} | GEMDROP`;
+      document.title = `${{     home: "Unlock the unseen", choice: "Choose intent", discover: "Capsule Lab", find: "Find",     inventory: "Demand Radar", gemid: "GEM ID", terminal: "Matched designs", recommendations: "Designs for you", photos: "Optional photos", preferences: "Jewellery taste", lifestyle: "Your life", results: "Match report" }[page]} | GEMDROP`;
 }
 const exposureObserver = new IntersectionObserver((entries) => {
   if (entries.some((entry) => entry.isIntersecting && entry.target.dataset.stackPosition === "0")) ensureShown();
@@ -321,10 +324,11 @@ function updateProductControls() {
     stage.append(title, barLabel, track, ladder);
     tiersBox.replaceChildren(stage);
   }
-  document.querySelector("#supplier-deadline").textContent = product?.deadline
-    ? `${product.expired ? "Closed" : "Supplier deadline"}: ${new Date(product.deadline).toLocaleString("en-GB")}`
-    : "Capsule window: no deadline set";
-  renderDropWindow(product);
+  // No countdown and no deadline clock in the demo path.
+  const deadlineLine = document.querySelector("#supplier-deadline");
+  deadlineLine.textContent = ""; deadlineLine.hidden = true;
+  const windowBox = document.querySelector("#drop-window");
+  windowBox.hidden = true; windowBox.textContent = "";
   if (product) {
     const card = cards[index]; card.querySelector(".product-bottom strong").textContent = money(product.price);
     document.querySelector("#catalog-source").textContent = reservationDemoEnabled
@@ -544,7 +548,6 @@ async function refreshDashboard() {
       const span = document.createElement("span"); span.textContent = label;
       box.append(strong, span); return box;
     }));
-    if (!document.querySelector("#drop-timing-rows").children.length) refreshDropTiming();
     const overlooked = result.products.filter((product) => product.overlooked);
     document.querySelector("#overlooked-summary").textContent = overlooked.length
       ? `${overlooked.length} piece${overlooked.length === 1 ? "" : "s"} the supplier did not expect to sell ${overlooked.length === 1 ? "is" : "are"} in the top 3 by want rate: ${overlooked.map((product) => product.name).join(", ")}. Early signal, not a prediction.`
