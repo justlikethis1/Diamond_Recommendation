@@ -77,7 +77,7 @@ function renderGemId() {
     ? `${state.taste.signal_count} taste signal${state.taste.signal_count === 1 ? "" : "s"}. You pick more often: ${entries.slice(0, 6).map(([key]) => featureLabel(key)).join(", ")}. Style is not one thing.`
     : state.taste.signal_count
       ? `${state.taste.signal_count} taste signal${state.taste.signal_count === 1 ? "" : "s"} recorded, but no clear positive taste yet. Keep liking or saving other designs.`
-      : "No taste signals yet. Like or save designs in Discover. This card updates with each choice.";
+      : "No taste signals yet. Like or save designs in the Capsule Lab. This card updates with each choice.";
   document.querySelector("#gemid-tags").replaceChildren(...entries.map(([key, weight]) => {
     const item = document.createElement("span"); item.textContent = `${featureLabel(key)} · ${weight}`; return item;
   }));
@@ -101,7 +101,7 @@ function openInvitation(product) {
   setMode("discover"); recommendationEntry = "discover"; reportReady = true;
   renderSelection([{ ...product, reasons: ["The same design from a friend", "Reserve the same SKU together"] }]);
   document.querySelector("#recommendation-title").textContent = product.name;
-  document.querySelector("#recommendation-summary").textContent = "Your friend's invite is here. Free demo reservation. The sample price unlocks at the case size; no payment, no shipping.";
+  document.querySelector("#recommendation-summary").textContent = "Your friend's invite is here. Free reservation. The capsule activates at the case size; no payment, no shipping.";
   location.hash = "recommendations";
 }
 function renderDrops(container, products, interactive) {
@@ -119,9 +119,9 @@ function renderDrops(container, products, interactive) {
     card.querySelector("p").textContent = theme.copy;
     card.querySelector("small").textContent = `Rule grouping · fixed sample tags · ${theme.audience}`;
     card.querySelector(".drop-card-bottom span").textContent = reservationDemoEnabled
-      ? `${members.reduce((sum, product) => sum + product.quantity, 0)} shared reservations` : `${members.length} designs`;
+      ? `${members.reduce((sum, product) => sum + product.quantity, 0)} reservations` : `${members.length} designs`;
     if (interactive) {
-      const button = document.createElement("button"); button.className = "text-button"; button.type = "button"; button.dataset.drop = theme.id; button.textContent = "Open this drop ↗";
+      const button = document.createElement("button"); button.className = "text-button"; button.type = "button"; button.dataset.drop = theme.id; button.textContent = "View capsule ↗";
       button.addEventListener("click", () => {
         cancelAnalysis(); profile = null; recommendationEntry = "discover"; reportReady = true;
         renderSelection(members.map((product) => ({ ...product, reasons: [`Part of ${theme.name}`, `Main style: ${styles[theme.id]}`] })));
@@ -177,7 +177,7 @@ function applyState(next) {
       });
       document.querySelectorAll("#products article").forEach((card) => {
         const product = selected.find((item) => item.id === card.dataset.productId);
-        if (product) card.querySelector(".product-bottom strong").textContent = money(displayPrice(product));
+        if (product) card.querySelector(".product-bottom strong").textContent = money(product.price);
       });
     }
     else if (["recommendations", "terminal", "results"].includes(currentPage)) location.hash = mode === "find" ? "find" : "discover";
@@ -185,7 +185,7 @@ function applyState(next) {
   if (!changed) {
     document.querySelectorAll("#discover-drops [data-drop-id]").forEach((card) => {
       const count = next.products.filter((product) => product.styles[0] === card.dataset.dropId).reduce((sum, product) => sum + product.quantity, 0);
-      card.querySelector(".drop-card-bottom span").textContent = reservationDemoEnabled       ? `${count} shared reservations`
+      card.querySelector(".drop-card-bottom span").textContent = reservationDemoEnabled       ? `${count} reservations`
         : `${next.products.filter((product) => product.styles[0] === card.dataset.dropId).length} designs`;
     });
   }
@@ -243,7 +243,7 @@ function showPage() {
   const heading = document.querySelector(`[data-page="${page}"] h1`);
   if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
   window.scrollTo(0, 0);
-  document.title = `${{     home: "Unlock the unseen", choice: "Choose intent", discover: "Discover", find: "Find",     inventory: "Supplier dashboard", gemid: "GEM ID", terminal: "Matched designs", recommendations: "Designs for you", photos: "Optional photos", preferences: "Jewellery taste", lifestyle: "Your life", results: "Match report" }[page]} | GEMDROP`;
+      document.title = `${{     home: "Unlock the unseen", choice: "Choose intent", discover: "Capsule Lab", find: "Find",     inventory: "Supplier dashboard", gemid: "GEM ID", terminal: "Matched designs", recommendations: "Designs for you", photos: "Optional photos", preferences: "Jewellery taste", lifestyle: "Your life", results: "Match report" }[page]} | GEMDROP`;
 }
 const exposureObserver = new IntersectionObserver((entries) => {
   if (entries.some((entry) => entry.isIntersecting && entry.target.dataset.stackPosition === "0")) ensureShown();
@@ -294,21 +294,41 @@ function updateProductControls() {
   });
   const reserve = document.querySelector("#reserve-product");
   reserve.disabled = !reservationDemoEnabled || busy || !product || (product.expired && !product.reserved);
-  reserve.textContent = product?.reserved ? "Cancel reservation" : "Free reserve";
+  reserve.textContent = product?.reserved ? "Cancel reservation" : "Like and Reserve";
   document.querySelector("#invite-friends").disabled = !reservationDemoEnabled || !product || busy;
   document.querySelector("#reservation-progress").textContent = product
-    ? `${product.quantity} / ${product.case_size} reserved · ${product.quantity >= product.case_size ? "Enough for one case" : "Waiting for a case"} · ${sourceLabel(product)}` : "No design to reserve";
-  document.querySelector("#price-tiers").replaceChildren(...(product?.tiers || []).map((tier) => {
-    const tag = document.createElement("span"); tag.textContent = `${tier.quantity} people → ${money(tier.price)}`; return tag;
-  }));
+    ? `${product.quantity} / ${product.case_size} reservations · ${product.quantity >= product.case_size ? "Threshold met" : "Threshold not met"} · ${sourceLabel(product)}` : "No design to reserve";
+  const tiersBox = document.querySelector("#price-tiers");
+  if (!product) { tiersBox.replaceChildren(); }
+  else {
+    const tiers = product.tiers || [];
+    const next = tiers.find((tier) => tier.quantity > product.quantity) || tiers[tiers.length - 1];
+    const full = product.quantity >= product.case_size;
+    const needed = full || !next ? 0 : Math.max(0, next.quantity - product.quantity);
+    const stage = document.createElement("div"); stage.className = "capsule-stage";
+    const title = document.createElement("span"); title.className = "capsule-stage-title";
+    title.textContent = full || !next
+      ? `Current Stage: ${tiers[tiers.length - 1]?.label || "Full lot cleared"} · all ${product.case_size} reserved`
+      : `Current Stage: ${next.label} · ${needed} reservation${needed === 1 ? "" : "s"} needed`;
+    const barLabel = document.createElement("span"); barLabel.className = "capsule-bar-label";
+    barLabel.textContent = "Reservations to activate batch";
+    const track = document.createElement("div"); track.className = "capsule-bar";
+    const fill = document.createElement("i");
+    fill.style.width = `${Math.min(100, next ? product.quantity / next.quantity * 100 : 100)}%`;
+    track.append(fill);
+    const ladder = document.createElement("span"); ladder.className = "capsule-ladder";
+    ladder.textContent = tiers.map((tier) => `${tier.label} at ${tier.quantity}`).join(" · ");
+    stage.append(title, barLabel, track, ladder);
+    tiersBox.replaceChildren(stage);
+  }
   document.querySelector("#supplier-deadline").textContent = product?.deadline
     ? `${product.expired ? "Closed" : "Supplier deadline"}: ${new Date(product.deadline).toLocaleString("en-GB")}`
-    : "No supplier deadline · no countdown";
+    : "Capsule window: no deadline set";
   renderDropWindow(product);
   if (product) {
-    const card = cards[index]; card.querySelector(".product-bottom strong").textContent = money(displayPrice(product));
+    const card = cards[index]; card.querySelector(".product-bottom strong").textContent = money(product.price);
     document.querySelector("#catalog-source").textContent = reservationDemoEnabled
-      ? `${sourceLabel(product)}. The price is provisional and follows the number of people; it can rise again if someone cancels. No payment, no locked price, no shipping.`
+      ? `${sourceLabel(product)}. The capsule price is a demo sample; a reservation is free and is not a paid order. No payment, no locked price, no shipping.`
       : "Images are licensed stock. Products and HKD prices are demo samples. They do not show a real sale or the real material.";
   }
   exposureObserver.disconnect();
@@ -321,14 +341,15 @@ function renderSelection(items) {
   document.querySelector("#reservation-feedback").textContent = "Free reservations can be cancelled; one per anonymous browser per design. Interest signals and reservations are recorded separately.";
   document.querySelector("#products").replaceChildren(...items.map((product) => {
     const card = document.createElement("article"); card.dataset.productId = product.id; card.dataset.category = product.category; card.dataset.price = product.price;
-    card.innerHTML = '<div class="product-image" role="img"><span class="product-badge"></span><span class="swipe-stamp stamp-like">LIKE</span><span class="swipe-stamp stamp-pass">SKIP</span></div><div class="product-info"><span class="product-type"></span><h3></h3><div class="product-description"><span class="product-detail-label">Design look</span><p class="design-description"></p><span class="product-detail-label">Styling direction</span><p class="design-audience"></p><span class="product-reason"></span></div><div class="product-bottom"><strong></strong><span>Current provisional price</span></div></div>';
+    card.innerHTML = '<div class="product-image" role="img"><span class="product-badge"></span><span class="swipe-stamp stamp-like">LIKE</span><span class="swipe-stamp stamp-pass">SKIP</span></div><div class="product-info"><span class="product-type"></span><h3></h3><span class="product-grouped"></span><div class="product-description"><span class="product-detail-label">Design look</span><p class="design-description"></p><span class="product-detail-label">Styling direction</span><p class="design-audience"></p><span class="product-reason"></span></div><div class="product-bottom"><strong></strong><span>Capsule price</span></div></div>';
     card.querySelector(".product-image").style.backgroundImage = `url("${product.image}")`; card.querySelector(".product-image").setAttribute("aria-label", product.name);
-    card.querySelector(".product-badge").textContent = "DEMO DESIGN";
+    card.querySelector(".product-badge").textContent = "CAPSULE";
     card.querySelector(".product-type").textContent = product.english; card.querySelector("h3").textContent = product.name;
+    card.querySelector(".product-grouped").textContent = `AI Grouped by: ${styles[product.styles?.[0]] || "Any style"} · ${metals[product.metals?.[0]] || "Any metal"} · ${occasions[product.occasions?.[0]] || "Any occasion"}`;
     card.querySelector(".design-description").textContent = product.description; card.querySelector(".design-audience").textContent = product.audience;
     card.querySelector(".product-reason").textContent = `Match reason: ${product.reasons.join(", ")}`;
-    card.querySelector(".product-bottom strong").textContent = money(displayPrice(product));
-    card.querySelector(".product-bottom span").textContent = reservationDemoEnabled ? "Current provisional price" : "Sample price";
+    card.querySelector(".product-bottom strong").textContent = money(product.price);
+    card.querySelector(".product-bottom span").textContent = "Capsule price";
     return card;
   }));
   updateProductControls();
@@ -533,7 +554,7 @@ async function refreshDashboard() {
       const nameCell = document.createElement("td"); nameCell.textContent = product.name + " (sample)";
       if (product.overlooked) {
         const badge = document.createElement("span"); badge.className = "overlooked-badge";
-        badge.textContent = "Overlooked · higher want rate than expected"; nameCell.append(badge);
+        badge.textContent = "Overlooked — higher want rate than expected"; nameCell.append(badge);
       }
       const wantCell = document.createElement("td");
       wantCell.textContent = product.want_rate === null ? "—" : `${(product.want_rate * 100).toFixed(1)}%`;
@@ -547,14 +568,13 @@ async function refreshDashboard() {
         const cell = document.createElement("td"); cell.textContent = value; row.append(cell);
       });
       if (reservationDemoEnabled) {
-        const reservedCell = document.createElement("td"); reservedCell.textContent = product.reserved;
+        const reservedCell = document.createElement("td"); reservedCell.textContent = `${product.reserved} / ${product.case_size}`;
         const bar = document.createElement("span"); bar.className = "case-bar";
         const fill = document.createElement("i"); fill.style.width = `${Math.min(100, product.reserved / product.case_size * 100)}%`;
         bar.append(fill); reservedCell.append(bar); row.append(reservedCell);
-        const caseCell = document.createElement("td");
-        caseCell.textContent = `${product.case_size}${product.threshold_reached ? " · case reached" : ""}`;
+        const stageCell = document.createElement("td"); stageCell.textContent = product.stage;
         const priceCell = document.createElement("td"); priceCell.textContent = money(product.current_price);
-        row.append(caseCell, priceCell);
+        row.append(stageCell, priceCell);
       }
       return row;
     }));
@@ -766,7 +786,7 @@ document.querySelector("#invite-friends").addEventListener("click", async () => 
   if (!reservationDemoEnabled) { notify("This feature is not open yet."); return; }
   const product = activeProduct(); if (!product) return;
   const url = invitationUrl(product);
-  const text = `Come and see “${product.name}”!\n${product.quantity} / ${product.case_size} now, ${money(product.current_price)} for now. Reserve the same design together; the sample price unlocks at the case size.\nFree demo reservation. No payment, no shipping.\n${url}`;
+  const text = `Come and see “${product.name}”!\n${product.quantity} / ${product.case_size} now, ${money(product.current_price)} for now. Reserve the same design together; the capsule activates at the case size.\nFree reservation, not a paid order. No payment, no shipping.\n${url}`;
   const box = document.querySelector("#invite-text"); box.value = text; box.hidden = false;
   try {
     if (navigator.share) {
@@ -902,7 +922,7 @@ document.querySelectorAll("[data-ai]").forEach((button) => button.addEventListen
   const generation = aiGeneration;
   if (kind === "stock" && !snapshot.payload.ids.length) { status.textContent = "Choose at least one sample product first."; return; }
   if (kind === "stock" && snapshot.payload.ids.length > 9) { status.textContent = `The model reads up to 9 designs at one time. You chose ${snapshot.payload.ids.length}. Clear some first.`; return; }
-  if (kind === "profile" && !state.taste.signal_count) { status.textContent = "Like, skip or save designs in Discover first."; return; }
+  if (kind === "profile" && !state.taste.signal_count) { status.textContent = "Like, skip or save designs in the Capsule Lab first."; return; }
   if (kind === "match" && (!snapshot.payload || !snapshot.payload.ids.length)) { status.textContent = "Enter a clear brief in Find and get candidates first."; return; }
   button.disabled = true; aiPending.set(kind, snapshot.key);
   status.textContent = "Analysing. Wait up to 45 seconds. You can keep browsing.";

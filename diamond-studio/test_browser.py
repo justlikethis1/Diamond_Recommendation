@@ -33,7 +33,9 @@ class GemdropBrowserTests(unittest.TestCase):
         commerce.initialize(app.app.config["COMMERCE_DB"])
         cls.server = make_server("127.0.0.1", 0, app.app, threaded=True)
         app.app.config["LOCAL_PORT"] = cls.server.server_port
-        cls.url = f"http://127.0.0.1:{cls.server.server_port}"
+        cls.host = f"127.0.0.1:{cls.server.server_port}"
+        app.ALLOWED_HOSTS.add(cls.host)
+        cls.url = f"http://{cls.host}"
         cls.log_level = logging.getLogger("werkzeug").level
         logging.getLogger("werkzeug").setLevel(logging.ERROR)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
@@ -48,6 +50,7 @@ class GemdropBrowserTests(unittest.TestCase):
         cls.server.shutdown()
         cls.server.server_close()
         cls.thread.join(timeout=5)
+        app.ALLOWED_HOSTS.discard(cls.host)
         app.app.config.update(COMMERCE_DB=cls.previous_db, LOCAL_PORT=cls.previous_port)
         logging.getLogger("werkzeug").setLevel(cls.log_level)
         cls.directory.cleanup()
@@ -122,9 +125,14 @@ class GemdropBrowserTests(unittest.TestCase):
     def no_overflow(self):
         self.assertTrue(self.page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
 
-    def upload(self):
+    def open_photos(self):
+        # The page hides the photo links. Tests unhide one so the kept code can still be checked.
+        self.page.evaluate("document.querySelectorAll('a[href=\"#photos\"]').forEach((link) => { link.hidden = false; })")
         self.page.locator('a[href="#photos"]:visible').first.click()
         self.visible_page("photos")
+
+    def upload(self):
+        self.open_photos()
         self.page.locator('[data-photo="hand"]').set_input_files({
             "name": "test.png", "mimeType": "image/png", "buffer": TEST_IMAGE,
         })
@@ -224,7 +232,7 @@ class GemdropBrowserTests(unittest.TestCase):
                 self.submit_find(query)
                 expect(self.page.locator("#find-error")).not_to_be_empty()
                 self.visible_page("find")
-        for query in ("预算400港元", "预算$400", "budget 400", "USD 400", "USD400", "$400", "400美元", "HK$400"):
+        for query in ("预算400港元", "预算$400", "budget 400", "USD 400", "USD400", "$400", "400美元", "HK$400", "HKD 400", "港币400"):
             with self.subTest(query=query):
                 self.page.evaluate("location.hash = 'find'")
                 self.visible_page("find")
@@ -397,7 +405,7 @@ class GemdropBrowserTests(unittest.TestCase):
         self.page.locator('[data-interest="saved"]').click()
         expect(self.page.locator("#system-notice")).to_contain_text("Saved.")
         self.page.locator('a[href="#inventory"]:visible').click()
-        expect(self.page.locator("#dashboard-totals")).to_contain_text("Saves 1")
+        expect(self.page.locator("#dashboard-totals")).to_contain_text(re.compile(r"1\s*Views"))
         previous = self.context.request.get(self.url + "/api/commerce/dashboard").json()
         pending = []
 
@@ -411,11 +419,11 @@ class GemdropBrowserTests(unittest.TestCase):
         self.page.locator("#refresh-dashboard").click()
         self.page.locator("#reset-demo").click()
         expect(self.page.locator("#reset-demo")).to_be_enabled()
-        expect(self.page.locator("#dashboard-totals")).to_contain_text("Saves 0")
+        expect(self.page.locator("#dashboard-totals")).to_contain_text(re.compile(r"0\s*Views"))
         self.assertEqual(len(pending), 1)
         pending[0].fulfill(json=previous)
         self.page.wait_for_timeout(200)
-        expect(self.page.locator("#dashboard-totals")).to_contain_text("Saves 0")
+        expect(self.page.locator("#dashboard-totals")).to_contain_text(re.compile(r"0\s*Views"))
 
     def test_withdrawal_from_another_tab_clears_local_photos_and_navigation(self):
         self.page.clock.install()
@@ -441,7 +449,7 @@ class GemdropBrowserTests(unittest.TestCase):
         pending = []
         self.page.route("**/api/ai/profile", lambda route: pending.append(route))
         self.page.locator('a[href="#gemid"]:visible').first.click()
-        self.page.locator(".ai-panel:visible summary").click()
+        self.page.locator('.ai-panel:has([data-ai="profile"]) summary').click()
         self.page.locator('[data-ai-consent="profile"]').check()
         self.page.locator('[data-ai="profile"]').click()
         self.page.locator('a.brand:visible').first.click()
@@ -554,7 +562,7 @@ class GemdropBrowserTests(unittest.TestCase):
 
     def test_find_strict_budget_type_and_empty_result(self):
         self.choose("find")
-        self.submit_find("送朋友的生日礼物，预算50美元，简约耳饰")
+        self.submit_find("送朋友的生日礼物，预算300美元，简约耳饰")
         self.visible_page("terminal")
         products = self.page.locator("#products article")
         self.assertGreater(products.count(), 0)
@@ -573,7 +581,7 @@ class GemdropBrowserTests(unittest.TestCase):
         self.choose("find")
         self.submit_find("想要日常手链，预算HK$300")
         self.visible_page("terminal")
-        expect(self.page.locator("#find-summary")).to_contain_text("手链")
+        expect(self.page.locator("#find-summary")).to_contain_text("Bracelet")
         expect(self.page.locator("#find-summary")).to_contain_text("HK$300")
         cards = self.page.locator("#products article")
         self.assertGreater(cards.count(), 0)
@@ -582,8 +590,8 @@ class GemdropBrowserTests(unittest.TestCase):
             price = card.get_attribute("data-price")
             assert price is not None
             self.assertLessEqual(float(price), 400)
-        expect(self.page.locator("#catalog-source")).to_contain_text("licensed stock")
-        expect(self.page.locator("#catalog-source")).to_contain_text("do not show a real sale")
+        expect(self.page.locator("#catalog-source")).to_contain_text("capsule price is a demo sample")
+        expect(self.page.locator("#catalog-source")).to_contain_text("not a paid order")
 
     def test_questionnaire_budget_limits_include_cheaper_items_and_boundaries(self):
         self.choose("find")
@@ -591,12 +599,12 @@ class GemdropBrowserTests(unittest.TestCase):
           budget, rank({category:'unknown', style:'unknown', occasion:'unknown', metal:'unknown',
                         outfit:'unknown', budget}).map(product => product.price)
         ]))""")
-        self.assertIn(140, tiers["low"])
-        self.assertIn(140, tiers["mid"])
-        self.assertIn(300, tiers["mid"])
-        self.assertIn(300, tiers["high"])
         self.assertTrue(all(price <= 150 for price in tiers["low"]))
+        for price in (200, 220, 300):
+            self.assertIn(price, tiers["mid"])
         self.assertTrue(all(price <= 300 for price in tiers["mid"]))
+        for price in (350, 360, 380, 400):
+            self.assertIn(price, tiers["high"])
         self.assertTrue(all(price <= 500 for price in tiers["high"]))
 
     def test_explicit_preferences_outrank_history_and_photo_with_stable_ties(self):
@@ -610,7 +618,7 @@ class GemdropBrowserTests(unittest.TestCase):
           const repeat = rank(answers, vision);
           state.taste.weights = {'style:minimal':1000, 'metal:silver':1000, 'texture:smooth':1000,
             'occasion:daily':1000, 'style:bold':-1000, 'metal:gold':-1000, 'texture:organic':-1000};
-          const close = rank({category:'ring', maxBudget:100, style:'minimal', occasion:'unknown',
+          const close = rank({category:'ring', maxBudget:400, style:'minimal', occasion:'unknown',
             metal:'gold', outfit:'unknown'}, {style:'minimal', design_scale:'delicate', ring_shape:'unknown'});
           return {ids:ranked.map(p=>p.id), repeat:repeat.map(p=>p.id), prices:ranked.map(p=>p.price),
             close:close.map(p=>p.id)};
@@ -642,22 +650,21 @@ class GemdropBrowserTests(unittest.TestCase):
             second.goto(self.url)
             self.choose("discover", second)
             self.open_drop(second)
-            expect(second.locator("#reservation-progress")).to_contain_text("1 / 2")
+            expect(second.locator("#reservation-progress")).to_contain_text("1 / 6")
             second.locator("#reserve-product").click()
-            expect(second.locator("#reservation-progress")).to_contain_text("2 / 2")
-            expect(self.page.locator("#reservation-progress")).to_contain_text("2 / 2", timeout=7000)
+            expect(second.locator("#reservation-progress")).to_contain_text("2 / 6")
+            expect(self.page.locator("#reservation-progress")).to_contain_text("2 / 6", timeout=7000)
             expect(self.page.locator("#products article").first.locator(".product-bottom strong")).to_have_text(
                 second.locator("#products article").first.locator(".product-bottom strong").inner_text())
             self.page.locator("#reserve-product").click()
-            expect(second.locator("#reservation-progress")).to_contain_text("1 / 2", timeout=7000)
+            expect(second.locator("#reservation-progress")).to_contain_text("1 / 6", timeout=7000)
             self.page.locator('a[href="#inventory"]:visible').click()
             self.visible_page("inventory")
-            expect(self.page.locator("#dashboard-totals")).to_contain_text("1 demo reservations")
+            expect(self.page.locator("#dashboard-totals")).to_contain_text(re.compile(r"1\s*Reservations"))
             self.page.locator("#reset-demo").click()
-            expect(self.page.locator("#dashboard-totals")).to_contain_text("0 demo reservations")
-            expect(second.locator('[data-page="discover"]')).to_be_visible(timeout=7000)
-            self.open_drop(second)
-            expect(second.locator("#reservation-progress")).to_contain_text("0 / 2")
+            expect(self.page.locator("#dashboard-totals")).to_contain_text(re.compile(r"0\s*Reservations"))
+            # The second page keeps its open card, and the reset count shows there.
+            expect(second.locator("#reservation-progress")).to_contain_text("0 / 6", timeout=7000)
         finally:
             second_context.close()
 
@@ -683,7 +690,7 @@ class GemdropBrowserTests(unittest.TestCase):
             with self.subTest(mode=mode):
                 self.page.goto(self.url)
                 self.choose(mode)
-                self.page.locator('a[href="#photos"]:visible').click()
+                self.open_photos()
                 self.finish_questionnaire()
                 expect(self.page.locator("#profile-description")).to_contain_text("not a claim about your personality")
                 self.page.locator("#results-next").click()
@@ -712,14 +719,14 @@ class GemdropBrowserTests(unittest.TestCase):
         self.upload()
         self.finish_questionnaire()
         expect(self.page.locator("#photo-choice")).to_be_visible()
-        expect(self.page.locator("#photo-clues")).to_contain_text("轻巧")
-        expect(self.page.locator("#photo-clues")).to_contain_text("纵向")
+        expect(self.page.locator("#photo-clues")).to_contain_text("light")
+        expect(self.page.locator("#photo-clues")).to_contain_text("long")
         expect(self.page.locator("#photo-confirm")).not_to_be_checked()
         before = self.page.evaluate("selected.map(product => product.id)")
         self.page.locator("#photo-confirm").check()
         confirmed = self.page.evaluate("selected.map(product => product.id)")
         self.assertNotEqual(before, confirmed)
-        self.assertTrue(self.page.evaluate("selected.some(product => product.reasons.some(reason => reason.includes('确认的')))"))
+        self.assertTrue(self.page.evaluate("selected.some(product => product.reasons.some(reason => reason.includes('confirmed')))"))
         self.page.locator("#photo-confirm").uncheck()
         self.assertEqual(before, self.page.evaluate("selected.map(product => product.id)"))
         self.page.locator("#photo-confirm").check()
@@ -756,7 +763,7 @@ class GemdropBrowserTests(unittest.TestCase):
         self.visible_page("terminal")
         expect(self.page.locator("#find-summary")).to_contain_text("Earrings")
         self.page.locator("#terminal-back").click()
-        self.page.locator('a[href="#photos"]:visible').first.click()
+        self.open_photos()
         self.page.locator("#photos-next").click()
         self.visible_page("preferences")
         self.page.locator('[data-page="preferences"] [name="category"][value="ring"]').check()
@@ -842,7 +849,7 @@ class GemdropBrowserTests(unittest.TestCase):
         self.visible_page("home")
         self.choose("discover")
         self.open_drop()
-        expect(self.page.locator("#reservation-progress")).to_contain_text("0 / 2")
+        expect(self.page.locator("#reservation-progress")).to_contain_text("0 / 6")
 
     def test_mobile_routes_images_and_overflow(self):
         for width in (320, 390, 768):
@@ -898,7 +905,7 @@ class GemdropBrowserTests(unittest.TestCase):
         self.page.locator('[data-interest="right"]').click()
         expect(self.page.locator("#system-notice")).to_contain_text("Liked.")
         self.page.locator('a[href="#gemid"]:visible').first.click()
-        self.page.locator(".ai-panel:visible summary").click()
+        self.page.locator('.ai-panel:has([data-ai="profile"]) summary').click()
         self.page.locator('[data-ai-consent="profile"]').check()
         self.page.locator('[data-ai="profile"]').click()
         expect(self.page.locator("#ai-profile-result")).to_contain_text("从实际选择归纳")
@@ -970,8 +977,8 @@ class GemdropBrowserTests(unittest.TestCase):
             expect(second.locator('[data-page="recommendations"]')).to_be_visible()
             self.assertEqual(second.locator('#products article[data-stack-position="0"]').get_attribute("data-product-id"), identifier)
             second.locator("#reserve-product").click()
-            expect(second.locator("#reservation-progress")).to_contain_text("2 / 2")
-            expect(self.page.locator("#reservation-progress")).to_contain_text("2 / 2", timeout=7000)
+            expect(second.locator("#reservation-progress")).to_contain_text("2 / 6")
+            expect(self.page.locator("#reservation-progress")).to_contain_text("2 / 6", timeout=7000)
             self.page.locator('a[href="#gemid"]:visible').first.click()
             self.visible_page("gemid")
             self.assertEqual(self.page.locator("#my-reservations .reservation-tile").count(), 1)
@@ -995,11 +1002,11 @@ class GemdropBrowserTests(unittest.TestCase):
         self.assertNotRegex(label, r"(?i)demo|reserv|case size|payment|shipping")
         self.choose("discover")
         self.open_drop()
-        expect(self.page.locator("#reservation-progress")).to_contain_text("4 / 2", timeout=7000)
+        expect(self.page.locator("#reservation-progress")).to_contain_text("4 / 6", timeout=7000)
         for selector in ("#reserve-product", "#invite-friends", "#price-tiers", "#supplier-deadline"):
             expect(self.page.locator(selector)).to_be_visible()
         expect(self.page.locator("#reserve-product")).to_have_text("Cancel reservation")
-        expect(self.page.locator("#products article").first.locator(".product-bottom strong")).to_have_text("HK$1")
+        expect(self.page.locator("#products article").first.locator(".product-bottom strong")).to_have_text("HK$200")
         expect(self.page.locator('[data-page="recommendations"]')).to_contain_text("reserve")
         self.page.locator('a[href="#gemid"]:visible').first.click()
         expect(self.page.locator(".client-reservations")).to_be_visible()
@@ -1009,17 +1016,18 @@ class GemdropBrowserTests(unittest.TestCase):
         expect(self.page.locator("#reserve-product")).to_be_visible()
         self.page.locator('a[href="#inventory"]:visible').first.click()
         self.visible_page("inventory")
-        self.assertEqual(self.page.locator(".dashboard-scroll th:visible").count(), 7)
-        self.assertEqual(self.page.locator("#dashboard-rows tr").first.locator("td").count(), 7)
+        self.assertEqual(self.page.locator(".supplier-dashboard .dashboard-scroll").first.locator("th:visible").count(), 8)
+        self.assertEqual(self.page.locator("#dashboard-rows tr").first.locator("td").count(), 8)
         self.assertFalse(any("/api/commerce/reserve" in url for url in requests))
 
     def test_invitation_link_activates_reservation_flow(self):
         self.page.goto(self.url + "/?item=design-1#home")
         expect(self.page.locator("#invite-notice")).to_contain_text("A friend invited you")
         expect(self.page.locator("#start-button")).to_contain_text("See the invite")
-        self.choose("discover")
-        self.visible_page("discover")
-        expect(self.page.locator("#discover-drops")).to_be_visible()
+        self.page.locator("#privacy-consent").check()
+        self.page.locator("#start-button").click()
+        self.visible_page("recommendations")
+        self.assertEqual(self.page.locator('#products article[data-stack-position="0"]').get_attribute("data-product-id"), "design-1")
 
 
 if __name__ == "__main__":
