@@ -461,7 +461,7 @@ def ai_context(kind, payload):
         choices = commerce.recent_choices(db, client) if kind == "profile" else []
     if kind == "profile":
         if not state["taste"]["signal_count"]:
-            raise commerce.CommerceError("Like, skip or save designs in Discover before you build a taste card.", 422)
+            raise commerce.CommerceError("Like, skip or save designs in the Capsule Lab before you build a taste card.", 422)
         return {"taste": state["taste"], "choices": choices}
     ids = payload.get("ids")
     limit = 9 if kind == "stock" else 3
@@ -488,7 +488,7 @@ def ai_context(kind, payload):
         if answers[field] not in values:
             raise commerce.CommerceError("A brief value is not valid.")
     if any(item["price"] > budget or answers["category"] != "unknown" and item["category"] != answers["category"] for item in selected):
-        raise commerce.CommerceError("A candidate does not fit the type or the unlocked price budget, so it cannot go to the model.")
+        raise commerce.CommerceError("A candidate does not fit the type or the capsule price budget, so it cannot go to the model.")
     return {"answers": answers, "products": [{key: item[key] for key in (
         "id", "name", "category", "price", "styles", "occasions", "metals")} for item in selected],
         "taste": state["taste"]}

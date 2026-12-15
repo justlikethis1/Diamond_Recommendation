@@ -16,7 +16,8 @@ THEMES = [
 
 
 CASE_SIZE = 6
-TIER_RATIOS = ((2, 80), (4, 65), (6, 50))  # quantity, percent of the sample price
+# quantity, percent of the fixed capsule price, activation stage label
+TIER_RATIOS = ((2, 80, "Batch validated"), (4, 65, "Batch activated"), (6, 50, "Full lot cleared"))
 MIN_VIEWS = 8
 DROP_WINDOW_HOURS = 48
 DROP_MIN_VIEWS = 8
@@ -26,9 +27,15 @@ DROP_HOURS = 24
 
 
 def tier_rows(price):
-    """Demo tiers in whole dollars: 2 / 4 / 6 people, 20% / 35% / 50% off."""
-    return [{"quantity": quantity, "price_cents": round(price * percent / 100) * 100}
-            for quantity, percent in TIER_RATIOS]
+    """Demo activation thresholds in whole dollars: 2 / 4 / 6 reservations."""
+    return [{"quantity": quantity, "price_cents": round(price * percent / 100) * 100, "label": label}
+            for quantity, percent, label in TIER_RATIOS]
+
+
+def activation_stage(tiers, quantity):
+    """The highest activation stage that the reservation count has reached."""
+    reached = [tier["label"] for tier in tiers if quantity >= tier["quantity"]]
+    return reached[-1] if reached else "Threshold not met"
 
 
 class CommerceError(ValueError):
@@ -335,7 +342,8 @@ def catalogue(db, client):
         quantity = counts.get(row["id"], 0)
         product.update(quantity=quantity, case_size=row["case_size"],
                        current_price=current_price(product, tiers, quantity) / 100,
-                       tiers=[{"quantity": tier["quantity"], "price": tier["price_cents"] / 100} for tier in tiers],
+                       tiers=[{"quantity": tier["quantity"], "price": tier["price_cents"] / 100,
+                               "label": tier.get("label", "Activation stage")} for tier in tiers],
                        deadline=None, expired=False, days_in_stock=None,
                        source="sample", reserved=row["id"] in reserved, drop_window=None)
         if row["id"] in windows:
@@ -404,12 +412,14 @@ def dashboard(db):
             "SELECT type,COUNT(*) n FROM events WHERE product=? GROUP BY type", (row["id"],))}
         quantity = db.execute("SELECT COUNT(*) FROM reservations WHERE product=?", (row["id"],)).fetchone()[0]
         shown, right = counts.get("shown", 0), counts.get("right", 0)
+        tiers = json.loads(row["tiers"])
         metrics.append({"id": row["id"], "name": product["name"], "shown": shown, "right": right,
                         "saved": counts.get("saved", 0), "reserved": quantity,
                         "want_rate": right / shown if shown else None, "case_size": row["case_size"],
                         "threshold_reached": quantity >= row["case_size"], "source": "sample",
                         "expected_bestseller": bool(product.get("expected_bestseller")),
-                        "current_price": current_price(product, json.loads(row["tiers"]), quantity) / 100})
+                        "stage": activation_stage(tiers, quantity),
+                        "current_price": current_price(product, tiers, quantity) / 100})
     rated = [item for item in metrics if item["want_rate"] is not None and item["shown"] >= MIN_VIEWS]
     rated.sort(key=lambda item: item["want_rate"], reverse=True)
     top = {item["id"] for item in rated[:3]}

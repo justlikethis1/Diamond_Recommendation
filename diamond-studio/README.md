@@ -1,41 +1,57 @@
-# GEMDROP · Discover / Find
+# GEMDROP · Unlock the unseen
 
-A local demo of affordable fashion jewellery, built with Flask, SQLite, Pillow
-and plain HTML / CSS / JavaScript. Nine sample designs cost **HK$140–HK$700**.
+An AI demand radar and capsule activation engine for wholesale dead stock.
+Built with Flask, SQLite, Pillow and plain HTML / CSS / JavaScript. Nine
+sample designs cost **HK$200–HK$400** (whole HKD).
 
-The flow: the shop tags stock, a customer swipes or asks for a brief, and the
-supplier sees pooled interest. Free reservations lower the sample price. A
-reservation is not a sale. There is no payment and no shipping.
+The consumer side ("Capsule Lab") is a live demand-testing interface. A visitor
+swipes, likes and reserves a design. A design activates its capsule only when
+enough people reserve it (2 / 4 / 6 reservations). The supplier dashboard
+("Demand Radar") is the main value screen: views, likes, reservations, want
+rate, activation stage and overlooked winners.
+
+A reservation is not a sale. There is no checkout, no payment, no shipping and
+no countdown timer.
 
 ## Start
 
-```powershell
-Set-Location diamond-studio
-python app.py
+```bash
+cd diamond-studio
+/usr/local/bin/python3.10 app.py
 ```
+
+On Windows: `Set-Location diamond-studio; python app.py`
 
 Open http://127.0.0.1:5050/ . No key is needed for the local demo.
 
-The sample stock is seeded once, when `instance/gemdrop-fashion.sqlite3` is
-first created. To reseed after a price or tier change, stop the server, delete
-that file, and start again. This also clears the demo counts.
+## Reset the database
 
-## AI key
+The sample stock is seeded when `instance/gemdrop-fashion.sqlite3` is first
+created. To reseed after a price or tier change, stop the server, delete the
+file, and start again. This also clears all demo counters.
 
-The three buttons (product tags, taste card, match note) and the supplier
-photo upload use one vision model. Set the key in the environment:
+```bash
+rm -f instance/gemdrop-fashion.sqlite3
+/usr/local/bin/python3.10 app.py
+```
 
-```powershell
-$env:DEEPSEEK_API_KEY="sk-..."
+On Windows: `Remove-Item instance\gemdrop-fashion.sqlite3` then `python app.py`.
+
+## AI key and provider settings
+
+The supplier photo upload and the optional AI buttons use one vision model.
+Set the key in the environment:
+
+```bash
+export DEEPSEEK_API_KEY="sk-..."
 ```
 
 Or copy `.env.example` to `.env` and put the key after `DEEPSEEK_API_KEY=`.
 The server reads `.env` on start.
 
-Swap the provider without a code change:
-
 | Variable | Default | Meaning |
 | --- | --- | --- |
+| `DEEPSEEK_API_KEY` | empty | API key for the vision model |
 | `AI_HOST` | `api.deepseek.com` | API host |
 | `AI_MODEL` | `deepseek-flash` | Model name |
 | `SUPPLIER_PASSCODE` | empty | If set, the upload form must send this passcode |
@@ -43,58 +59,106 @@ Swap the provider without a code change:
 The code sends OpenAI-style `image_url` messages. A provider that accepts that
 format works without other changes.
 
-Without a key the app still works. The AI buttons show an honest error.
+Without a key the local demo still works. The upload form and the AI buttons
+show an honest error; nothing is added and no tag is invented.
 
-## Add a design from a photo
+## Add a design from a photo (live upload)
 
 On the supplier page, pick a photo, type a name and a price in HKD, then press
 **Add and tag**. One model call reads the photo into type, style, metal,
-occasion, scale, texture and a short summary. The design then joins a theme by
-its main style and appears in the customer feed within one poll (about 1.5 s).
-If the model answer fails the tag check, nothing is added.
+occasion, scale, texture and a short summary. The tag check runs before any
+write. If it fails, nothing is added. If it passes, the design joins the stock
+list, the photo is saved as `assets/jewelry/design-*.jpg` (git-ignored), and
+the revision number goes up. The consumer Capsule Lab then updates within one
+poll (about 1.5 s).
 
-Uploaded photos are saved as `assets/jewelry/design-*.jpg` and are not
-committed.
+## Capsule activation thresholds
 
-## Prices and tiers
+Demo-scaled thresholds, case size 6:
 
-Demo tiers, scaled for a small room: 2 people take 20% off, 4 people 35%,
-6 people 50%. The case size is 6. Real tiers must follow the supplier's case
-size, and the stage copy must say so.
+| Reservations | Stage label | Price |
+| --- | --- | --- |
+| 2 | Batch validated | 80% of the capsule price |
+| 4 | Batch activated | 65% of the capsule price |
+| 6 | Full lot cleared | 50% of the capsule price |
 
-## Supplier dashboard
+The customer card shows the fixed capsule price in HK$ and the current stage,
+for example: "Current Stage: Batch validated · 2 reservations needed", with a
+progress bar labeled "Reservations to activate batch". The rule line says:
+"Capsule activates only when threshold is met; if unmet, reservations are
+released." Real thresholds must follow the supplier's real case size.
 
-- Views, likes and reservations as three large numbers.
-- Views, likes, want rate, saves, reservations, case size and the current price
-  for each design.
-- **Overlooked** marks a design with no expected-bestseller flag that is in the
-  top 3 by want rate, once it has at least 8 views. It is an early signal, not
-  a prediction.
+## Supplier dashboard (Demand Radar)
+
+- Three large numbers on top: Total Views, Total Likes, Total Reservations
+  (refreshed every 1.5 s).
+- Per design: views, likes, want rate, saves, reserved now / 6 with a progress
+  bar, activation stage label and current price.
+- **Overlooked** badge ("Overlooked — higher want rate than expected") marks a
+  design without the expected-bestseller flag that is in the top 3 by want
+  rate, once it has at least 8 views. It is an early signal, not a prediction.
 - Rows under 8 views say "early signal, small sample".
+- **Reset demo counters** clears views, likes and reservations but keeps the
+  stock list.
 
-## Demo steps
+## 60-second demo sequence
 
-1. Collect real data first: ask 10–15 people to open the page, agree to the
-   data note, swipe, like, save and reserve one design. Record how many, when,
-   and that it was voluntary. Say "collected from N people this week" on stage.
-2. Copy the database to `instance/backup.sqlite3` before the demo, and do not
-   press **Reset demo counters**.
-3. On stage: open the supplier dashboard, upload one new photo, then like and
-   reserve that design in a second window. The counts and tier price move live.
+1. Open **Supplier Dashboard**. It shows the data collected before the demo
+   (ask 10–15 people to open the page, agree, swipe, like and reserve one
+   design; record how many, when, and that it was voluntary).
+2. Point at the three big numbers and the **Overlooked** badge and summary
+   line: "N pieces the supplier did not expect to sell are in the top 3 by
+   want rate."
+3. In **Add a design from a photo**, upload a new photo with a name and an HKD
+   price, press **Add and tag**. The AI tags appear and the design joins its
+   capsule.
+4. Switch to **Capsule Lab** in a second window. Find the new item, press
+   **Like and Reserve** (reservation, not a paid order).
+5. Return to **Supplier Dashboard**. Reserved count, progress bar and the
+   activation stage have moved live. Show the Overlooked badge and summary
+   again.
 
 Two browser windows count as two people, because each gets its own cookie.
+Copy the database to `instance/backup.sqlite3` before the demo if you do not
+want to reset it.
 
 ## Phones on one network
 
 The server listens on 127.0.0.1 by default. For phones, use a laptop hotspot:
 
-```powershell
-$env:HOST="0.0.0.0"
-$env:ALLOWED_HOSTS="192.168.43.1:5050,127.0.0.1:5050"
-python app.py
+```bash
+HOST=127.0.0.1 ALLOWED_HOSTS="10.0.0.5:5050,127.0.0.1:5050,localhost:5050" python app.py
 ```
 
-Open `http://<laptop hotspot address>:5050` on the phone.
+Replace `10.0.0.5` with the laptop's LAN IP (`ipconfig getifaddr en0` on macOS).
+Open `http://<laptop IP>:5050` on the phone.
+
+## Privacy
+
+- Consumer copy: "No sign-up or personal details. Taste comes from swipes only."
+- Swipes, likes and reservations are anonymous; suppliers see totals only.
+- The optional photo/questionnaire step is hidden in this build, because photos
+  would go to a third-party model. The code and its tests remain.
+
+## Verify
+
+```bash
+node --check app.js
+/usr/local/bin/python3.10 -m unittest test_app test_commerce -q
+/usr/local/bin/python3.10 -m unittest test_browser -q   # needs Playwright and Chromium
+```
+
+Checks for this build:
+
+- `HK$300` works in Find search with no USD-style error.
+- DB is reseeded: tiers read Batch validated / Batch activated / Full lot
+  cleared, not discount percentages.
+- Consumer UI contains no wholesale / discount / buy / cart terms.
+- Supplier dashboard shows three big numbers, the Overlooked badge and 1.5 s
+  polling.
+- Live photo upload returns tags and appears in a second browser window in the
+  Capsule Lab.
+- The photo step is not reachable from any visible link.
 
 ## Limits
 
@@ -102,17 +166,8 @@ Open `http://<laptop hotspot address>:5050` on the phone.
   or the real material.
 - No payment, shipping, country demand or sales forecast.
 - Reservations are free and are not sales.
-- The optional photo step is hidden in this build, because photos would go to
-  a third-party model. The code and tests remain.
 - Never say the AI predicts sales or that collections are built without rules.
-
-## Tests
-
-```powershell
-node --check app.js
-python -m unittest test_app test_commerce -q
-python -m unittest test_browser -q   # needs Playwright and Chromium
-```
+  AI explains; fixed rules decide the ranking, price and order.
 
 ## Credits
 

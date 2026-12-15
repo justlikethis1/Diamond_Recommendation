@@ -56,8 +56,13 @@ class CommerceTests(unittest.TestCase):
     def test_fashion_catalogue_uses_hkd_sample_prices_and_includes_bracelets(self):
         products = self.state()["products"]
         self.assertEqual(len(products), 9)
-        self.assertTrue(all(140 <= item["price"] <= 700 for item in products))
+        self.assertTrue(all(200 <= item["price"] <= 400 for item in products))
+        self.assertTrue(all(isinstance(item["price"], int) for item in products))
         self.assertEqual([tier["quantity"] for tier in products[0]["tiers"]], [2, 4, 6])
+        self.assertEqual([tier["label"] for tier in products[0]["tiers"]], ["Batch validated", "Batch activated", "Full lot cleared"])
+        self.assertEqual(product_labels := [tier["label"] for tier in products[0]["tiers"]],
+                         ["Batch validated", "Batch activated", "Full lot cleared"])
+        self.assertNotIn("discount", " ".join(product_labels).lower())
         self.assertEqual(products[0]["case_size"], 6)
         self.assertEqual({item["category"] for item in products}, {"ring", "necklace", "earrings", "bracelet"})
         self.assertTrue(all(item["image"].startswith("/assets/jewelry/pexels-") for item in products))
@@ -151,7 +156,7 @@ class CommerceTests(unittest.TestCase):
         self.assertEqual(set(response.json["products"][0]), {
             "id", "name", "shown", "right", "saved", "reserved", "want_rate",
             "case_size", "threshold_reached", "source", "expected_bestseller",
-            "current_price", "overlooked", "small_sample",
+            "stage", "current_price", "overlooked", "small_sample",
         })
         with commerce.connect(app.app.config["COMMERCE_DB"]) as db:
             identifier = db.execute("SELECT id FROM clients LIMIT 1").fetchone()["id"]
@@ -199,6 +204,8 @@ class CommerceTests(unittest.TestCase):
             added = next(item for item in state["products"] if item["id"] == identifier)
             self.assertEqual((added["price"], added["category"], added["styles"]), (450, "ring", ["bold"]))
             self.assertEqual((added["case_size"], [tier["price"] for tier in added["tiers"]]), (6, [360, 292, 225]))
+            self.assertEqual([tier["label"] for tier in added["tiers"]],
+                             ["Batch validated", "Batch activated", "Full lot cleared"])
             self.assertGreater(state["revision"], before)
             self.assertTrue(written.exists())
         finally:
