@@ -351,7 +351,14 @@ def catalogue(db, client):
             product["current_price"] = windows[row["id"]]["price_cents"] / 100
             product["drop_window"] = window_view(windows[row["id"]])
         result.append(product)
+    moodboard = {
+        "liked": [r["product"] for r in db.execute(
+            "SELECT DISTINCT product FROM events WHERE client=? AND type='right' ORDER BY product", (client,))],
+        "saved": [r["product"] for r in db.execute(
+            "SELECT DISTINCT product FROM events WHERE client=? AND type='saved' ORDER BY product", (client,))],
+    }
     return {"products": result, "themes": THEMES, "taste": taste(db, client),
+            "moodboard": moodboard,
             "consent": bool(db.execute("SELECT consent FROM clients WHERE id=?", (client,)).fetchone()["consent"]),
             "revision": int(db.execute("SELECT value FROM meta WHERE key='revision'").fetchone()["value"])}
 

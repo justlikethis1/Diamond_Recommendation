@@ -3,62 +3,92 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#ffffff">
-  <title>GEMDROP · Unlock the unseen</title>
-  <link rel="stylesheet" href="/style.css?v=13">
-  <script defer src="/app.js?v=13"></script>
+  <meta name="theme-color" content="#F6F2EA">
+  <title>GEMDROP · Discover jewellery that feels like you</title>
+  <link rel="stylesheet" href="/style.css?v=14">
+  <script defer src="/app.js?v=14"></script>
 </head>
 <body data-reservations="visible" data-look="leaf">
   <header class="header">
     <a class="brand" href="#home" aria-label="GEMDROP home">gemdrop<span>✳</span></a>
-    <a class="header-center nav-primary" href="#inventory">Demand Radar ↗</a>
+    <nav class="main-nav" aria-label="Main">
+      <a class="nav-link" href="#discover">Discover</a>
+      <a class="nav-link" href="#find">Find</a>
+      <a class="nav-link" href="#moodboard">Moodboard</a>
+      <a class="nav-link" href="#gemid">GEM ID</a>
+      <a class="nav-link nav-primary" href="#inventory">For Suppliers ↗</a>
+    </nav>
     <a id="switch-mode" class="switch-mode" href="#choice" hidden>Switch mode ↗</a>
-    <a class="header-right" href="#gemid">My taste profile ↗</a>
   </header>
   <div id="system-notice" class="system-notice" role="status" aria-live="polite">Loading the catalogue…</div>
   <main>
     <section class="page" data-page="home">
       <div class="hero">
         <div class="hero-copy">
-          <div class="eyebrow">GEMDROP / LIVE DEMAND TEST</div>
-          <h1>Unlock<br><em>the unseen.</em></h1>
-          <p>A live demand test for unseen jewellery designs. Reserve the designs you like. A capsule activates only when enough people want it. No sign-up or personal details. Taste comes from swipes only.</p>
+          <div class="eyebrow">GEMDROP / JEWELLERY DISCOVERY STUDIO</div>
+          <h1>Discover jewellery<br><em>that feels like you.</em></h1>
+          <p>Explore designs visually. Like, skip and save to shape your own GEM ID. We match your taste to real sample designs, and suppliers see only anonymous totals.</p>
           <p id="invite-notice" class="invite-notice" data-reservation-ui hidden></p>
           <form id="start-form">
             <label class="start-consent"><input type="checkbox" id="privacy-consent" required disabled><span>No sign-up or personal details. Taste comes from swipes only. I agree that my swipes are used for personalised recommendations. <button id="privacy-info" class="privacy-link" type="button" aria-controls="privacy-notice" aria-expanded="false">Privacy notice</button></span></label>
             <div id="privacy-notice" class="privacy-notice" hidden><strong>No sign-up or personal details. Taste comes from swipes only.</strong><p>We protect your privacy. Swipes, likes and saves are used for personalised recommendations. Your taste or photos go to a large language model only after you agree to an analysis.</p><p>We do not store your photos. Suppliers see anonymous totals only. You can withdraw consent and clear this browser's taste at any time. Withdrawal does not delete data that a model service already received.</p></div>
-            <div class="start-actions"><button class="button button-dark" type="submit" id="start-button" disabled>Choose my experience <span>↗</span></button><button id="withdraw-consent" class="text-button" type="button" hidden>Withdraw consent and clear taste</button></div>
+            <div class="start-actions"><button class="button button-dark" type="submit" id="start-button" disabled>Start Discovering <span>↗</span></button><a class="button button-ghost" href="#choice">Find Something Specific</a><button id="withdraw-consent" class="text-button" type="button" hidden>Withdraw consent and clear taste</button></div>
           </form>
+          <a class="supplier-link" href="#inventory">For Suppliers · open the Supplier Studio ↗</a>
         </div>
         <div class="hero-visual">
-          <div class="hero-panel">
-            <span class="eyebrow">CAPSULE PROGRESS · EXAMPLE</span>
-            <strong class="hero-panel-title">Batch validated</strong>
-            <div class="hero-panel-row"><span>Reservations</span><b>2 / 6</b></div>
-            <div class="hero-bar"><i style="width:33%"></i></div>
-            <div class="hero-stages">
-              <div><span>Batch validated</span><b>2</b></div>
-              <div><span>Batch activated</span><b>4</b></div>
-              <div><span>Full lot cleared</span><b>6</b></div>
-            </div>
-            <small>Reservation, not a paid order. No payment, no shipping.</small>
-          </div>
+          <div class="hero-img" role="img" aria-label="Color Stack Ring, a sample design in the collection"></div>
+          <p class="hero-caption"><span>Color Stack Ring</span><span>Sample design · HK$200</span></p>
         </div>
+      </div>
+      <div class="home-strip">
+        <div><span class="eyebrow">01 / VISUAL DISCOVERY</span><p>Swipe designs. No questionnaire first.</p></div>
+        <div><span class="eyebrow">02 / GEM ID</span><p>Your taste becomes a personal design identity.</p></div>
+        <div><span class="eyebrow">03 / REAL MATCHES</span><p>Only real catalogue designs, with reasons.</p></div>
+        <div><span class="eyebrow">04 / SUPPLIER INSIGHT</span><p>Anonymous totals show what attracts interest.</p></div>
       </div>
     </section>
     <section class="page choice-page" data-page="choice" hidden>
       <div class="choice-inner"><div class="eyebrow">CHOOSE YOUR INTENT</div><h1>Browse, <em>or find?</em></h1><p>Two ways to look at the same stock. No questionnaire first.</p>
         <div class="journey-choices">
-          <button class="journey-choice choice-discover" type="button" data-mode-choice="discover"><span class="choice-top">01 / CAPSULE LAB <span>✳</span></span><span class="choice-art">✿</span><strong>Enter the Capsule Lab</strong><small>Swipe designs and record what you like. A design becomes a capsule when enough people reserve it.</small><span class="choice-enter">Start browsing ↗</span></button>
-          <button class="journey-choice choice-find" type="button" data-mode-choice="find"><span class="choice-top">02 / FIND <span>◈</span></span><span class="choice-art">◇</span><strong>Search with a purpose</strong><small>Tell us the occasion, budget and style. Get three matches with reasons, then reserve a design you like.</small><span class="choice-enter">Find a design ↗</span></button>
-        </div><div class="choice-foot"><a class="back-link" href="#home">← Back home</a><span>Browse themes, or match by budget and style.</span></div>
+          <button class="journey-choice choice-discover" type="button" data-mode-choice="discover"><span class="choice-top">01 / DISCOVER <span>✳</span></span><span class="choice-art">✿</span><strong>Explore visually</strong><small>Swipe designs and record what you like. Your choices shape your GEM ID and your moodboard.</small><span class="choice-enter">Start discovering ↗</span></button>
+          <button class="journey-choice choice-find" type="button" data-mode-choice="find"><span class="choice-top">02 / FIND <span>◈</span></span><span class="choice-art">◇</span><strong>Search with a purpose</strong><small>Tell us the occasion, budget and style. Get three matches with reasons, then save or reserve a design you like.</small><span class="choice-enter">Find a design ↗</span></button>
+        </div><div class="choice-foot"><a class="back-link" href="#home">← Back home</a><span>Browse freely, or match by budget, type and style.</span></div>
       </div>
     </section>
     <section class="page section-wrap" data-page="discover" hidden>
-      <div class="section-heading"><div><div class="eyebrow">CAPSULE LAB / UNSEEN ARCHIVE</div><h1>Unseen does not mean <em>unwanted.</em></h1><p>Swipe right to like, left to skip, or use the buttons. You can like more than one style. Each reservation tests real demand.</p></div><a class="text-button" href="#gemid">My GEM ID ↗</a></div>
-      <div class="drop-banner"><div><span class="eyebrow">UNLOCK THE UNSEEN</span><strong>Find a design from the styles you like.</strong><small>Likes, saves and skips update your taste. A design becomes a capsule when enough people reserve it.</small></div><span class="drop-symbol">✳</span></div>
+      <div class="section-heading"><div><div class="eyebrow">DISCOVER / VISUAL DISCOVERY</div><h1>Swipe. Save. <em>Find your style.</em></h1><p>Swipe right to like, left to skip, or use the buttons. Like and save as many as you want. Each choice updates your taste.</p></div><a class="text-button" href="#gemid">My GEM ID ↗</a></div>
+      <div class="drop-banner"><div><span class="eyebrow">START WITH A DIRECTION</span><strong>Pick a visual theme to explore.</strong><small>Three sample directions from the current collection. Every design uses real catalogue tags.</small></div></div>
       <div class="drop-grid" id="discover-drops"></div>
-      <div class="stage-actions"><a class="back-link" href="#choice">← Switch mode</a></div>
+      <div class="stage-actions"><a class="back-link" href="#choice">← Switch mode</a><a class="text-button" href="#moodboard">See my moodboard ↗</a></div>
+    </section>
+    <section class="page section-wrap" data-page="moodboard" hidden>
+      <div class="section-heading"><div><div class="eyebrow">MOODBOARD / YOUR REFERENCES</div><h1>The pieces <em>you chose.</em></h1><p>Designs you liked, saved or reserved. Pin a reference to keep it on top. Reservations can be cancelled here.</p></div><a class="text-button" href="#gemid">Open my GEM ID ↗</a></div>
+      <div id="moodboard-palette" class="moodboard-palette"></div>
+      <div id="moodboard-grid" class="moodboard-grid"></div>
+      <p id="moodboard-empty" class="product-empty" hidden>No references yet. Like or save designs in Discover to build your moodboard.</p>
+      <div class="stage-actions"><a class="back-link" href="#discover">← Back to Discover</a><a class="text-button" href="#find">Find with a brief ↗</a></div>
+    </section>
+    <section class="page section-wrap" data-page="gemid" hidden>
+      <div class="section-heading"><div><div class="eyebrow">GEM ID / YOUR DESIGN IDENTITY</div><h1>This is <em>your GEM ID.</em></h1><p>Built only from the designs you liked, saved and skipped. Edit your preferences at any time.</p></div><span id="gemid-code" class="gemid-code"></span></div>
+      <article class="gemid-card">
+        <div class="gemid-card-main">
+          <span class="eyebrow">GEMDROP DESIGN IDENTITY</span>
+          <h2 id="gemid-title" class="gemid-title">Your GEM ID is forming</h2>
+          <p id="gemid-subtitle" class="gemid-subtitle"></p>
+          <p id="gemid-summary"></p>
+          <div id="gemid-tags" class="gemid-tags"></div>
+        </div>
+        <div class="gemid-card-side">
+          <div><span class="eyebrow">COLOUR PALETTE</span><div id="gemid-palette" class="gemid-palette"></div></div>
+          <div><span class="eyebrow">VISUAL REFERENCES</span><div id="gemid-refs" class="gemid-refs"></div></div>
+        </div>
+      </article>
+      <div class="gemid-actions"><a class="button button-ghost" href="#choice">Edit my preferences</a><button class="button button-dark" id="gemid-matches" type="button">Continue to my matches →</button><button class="text-button" type="button" id="gemid-share">Share my GEM ID</button></div>
+      <details class="ai-panel"><summary>Live learner / trained on this session's swipes</summary><p>A small model starts empty. Each like, save and skip in this browser changes its weights. It makes no claim about sales or demand.</p><button class="button button-dark" type="button" id="learner-run">Show what the model learned ↗</button><p id="learner-status" role="status"></p><pre id="learner-result"></pre></details>
+      <details class="ai-panel"><summary>AI / Find your style (optional)</summary><p>Summarises your taste from the designs you like, save and skip.</p><label><input type="checkbox" data-ai-consent="profile">I agree that my anonymous taste and the names of the designs I chose go to a large language model for a style analysis.</label><button class="button button-dark" type="button" data-ai="profile">Analyse my style ↗</button><p id="ai-profile-status" role="status"></p><pre id="ai-profile-result"></pre></details>
+      <section class="client-reservations" data-reservation-ui><h2>My demo reservations</h2><p class="catalog-note">Free reservations for this browser only. Not an order, no payment. Click a design to invite friends or cancel.</p><div id="my-reservations"></div></section>
+      <div class="stage-actions"><a id="gemid-back" class="back-link" href="#discover">← Back to browsing</a><a class="text-button" href="#home">Data use / withdraw consent ↗</a></div>
     </section>
     <section class="page stage-page" data-page="find" hidden>
       <div class="stage-inner"><div class="section-heading"><div><div class="eyebrow">FIND / A CLEAR BRIEF</div><h1>A clear brief, <em>a better design.</em></h1><p>Budget is filtered on the sample price. Style, occasion and your taste set the order.</p></div><a class="text-button" href="#gemid">My GEM ID ↗</a></div>
@@ -69,14 +99,14 @@
       </div>
     </section>
     <section class="page section-wrap" data-page="recommendations" hidden>
-      <div class="recommend-heading"><div><div class="eyebrow">CAPSULE LAB / THE CURATED EDIT</div><h1 id="recommendation-title">Designs for you</h1><p id="recommendation-summary"></p></div><a class="text-button" href="#gemid">My GEM ID ↗</a></div>
-      <div id="recommendation-product-slot"></div><div class="stage-actions"><a class="back-link" id="recommendations-back" href="#discover">← Back to Capsule Lab</a><a class="text-button" href="#find">Find with a brief ↗</a></div>
+      <div class="recommend-heading"><div><div class="eyebrow">MATCHES / CURATED FOR YOUR GEM ID</div><h1 id="recommendation-title">Designs for you</h1><p id="recommendation-summary"></p></div><a class="text-button" href="#gemid">My GEM ID ↗</a></div>
+      <div id="recommendation-product-slot"></div><div class="stage-actions"><a class="back-link" id="recommendations-back" href="#discover">← Back to Discover</a><a class="text-button" href="#moodboard">See my moodboard ↗</a></div>
     </section>
     <section class="page stage-page" data-page="terminal" hidden>
       <div class="stage-inner"><div class="section-heading"><div><div class="eyebrow">FIND / MATCHING DESK</div><h1>Designs that <em>fit your brief.</em></h1><p>Shows the candidates that pass the filters, the sample prices and the reasons.</p></div><a class="text-button" href="#gemid">My GEM ID ↗</a></div><div id="find-summary" class="match-summary"></div>
         <div class="terminal-layout"><div class="terminal-panel"><div class="eyebrow">HOW MATCHING WORKS</div><h2>Clear filters,<br>easier choice.</h2><ol class="wholesale-steps"><li>Filter by type and budget.</li><li>Rank by style, occasion and taste.</li><li>Show at most three, with reasons.</li><li>An optional model adds a closer match note.</li></ol><p class="terminal-disclaimer">Products and prices are demo samples, for styling ideas only. No payment, no shipping.</p></div><div class="terminal-recommendation"><h2>Matched designs</h2><div id="terminal-product-slot"></div></div></div>
         <details class="ai-panel"><summary>AI / A closer match reason (optional)</summary><p>Let a model analyse the styling direction of the candidates. It does not change the order.</p><label><input type="checkbox" data-ai-consent="match">I agree that my brief, the candidates and anonymous taste go to a large language model for a styling analysis.</label><button class="button button-dark" type="button" data-ai="match">Analyse the styling ↗</button><p id="ai-match-status" role="status"></p><pre id="ai-match-result"></pre></details>
-        <div class="stage-actions"><a id="terminal-back" class="back-link" href="#find">← Change the brief</a><a class="text-button" href="#inventory">See pooled demand ↗</a></div>
+        <div class="stage-actions"><a id="terminal-back" class="back-link" href="#find">← Change the brief</a><a class="text-button" href="#inventory">See supplier insights ↗</a></div>
       </div>
     </section>
     <div id="product-display" hidden>
@@ -84,20 +114,61 @@
       <div class="invite-controls" data-reservation-ui><button id="invite-friends" class="text-button" type="button">Invite friends to reserve ↗</button><span>Reserve the same design together. No haggling, no commission.</span><textarea id="invite-text" rows="4" readonly aria-label="Invite text and link" hidden></textarea></div>
       <p class="deck-hint" aria-hidden="true">Swipe right to like · left to skip</p><div id="products" class="product-grid"></div><p id="product-empty" class="product-empty" hidden></p><div class="interest-controls"><button type="button" data-interest="passed">← Skip</button><button type="button" data-interest="right">Like →</button><button type="button" data-interest="saved">Save ☆</button></div><div class="product-controls"><button id="product-prev" type="button">← Previous</button><span id="product-status" tabindex="-1" aria-live="polite"></span><button id="product-next" type="button">Next →</button></div><p id="catalog-source" class="catalog-note"></p><div id="deck-end" class="deck-end" role="dialog" aria-modal="true" aria-labelledby="deck-end-title" hidden><div class="deck-end-card"><span class="eyebrow">END OF THIS COLLECTION</span><h2 id="deck-end-title">That is every design here.</h2><p>Want to browse more? Other collections are ready for you.</p><div class="deck-end-actions"><a class="button" id="deck-end-browse" href="#discover">See other collections ↗</a><button class="text-button" id="deck-end-close" type="button">Keep looking here</button></div></div></div>
     </div>
-    <section class="page section-wrap" data-page="gemid" hidden>
-      <div class="section-heading"><div><div class="eyebrow">CLIENT DASHBOARD / GEM ID</div><h1>Your taste, <em>and your finds.</em></h1><p>Likes, saves and skips keep updating your design taste. Style is not one thing.</p></div></div>
-      <article class="profile-main"><h2>Your taste so far</h2><p id="gemid-summary"></p><div id="gemid-tags" class="gemid-tags"></div></article><details class="ai-panel"><summary>Live learner / trained on this session's swipes</summary><p>A small model starts empty. Each like, save and skip in this browser changes its weights. It makes no claim about sales or demand.</p><button class="button button-dark" type="button" id="learner-run">Show what the model learned ↗</button><p id="learner-status" role="status"></p><pre id="learner-result"></pre></details><div class="stage-actions"><a id="gemid-back" class="back-link" href="#discover">← Back to browsing</a><a class="text-button" href="#home">Data use / withdraw consent ↗</a></div>
-      <details class="ai-panel"><summary>AI / Find your style (optional)</summary><p>Summarises your taste from the designs you like, save and skip.</p><label><input type="checkbox" data-ai-consent="profile">I agree that my anonymous taste and the names of the designs I chose go to a large language model for a style analysis.</label><button class="button button-dark" type="button" data-ai="profile">Analyse my style ↗</button><p id="ai-profile-status" role="status"></p><pre id="ai-profile-result"></pre></details>
-      <section class="client-reservations" data-reservation-ui><h2>My demo reservations</h2><p class="catalog-note">Free reservations for this browser only. Not an order, no payment. Click a design to invite friends or cancel.</p><div id="my-reservations"></div></section>
-    </section>
-    <section class="page section-wrap" data-page="inventory" hidden>
-      <div class="section-heading"><div><div class="eyebrow">SUPPLIER DASHBOARD / DEMAND RADAR</div><h1>Demand Radar. <em>See who wants it.</em></h1></div><span id="inventory-source" class="demo-pill"></span></div>
-      <div class="inventory-layout"><div class="inventory-panel"><div class="inventory-toolbar"><h2 id="inventory-count"></h2><button id="inventory-select-all" class="text-button" type="button">Select all / clear all</button></div><div id="inventory-products" class="inventory-grid"></div><p id="inventory-error" class="form-error" role="alert"></p><button id="generate-drops" class="button button-dark" type="button">View theme groups ↗</button></div></div>
-      <form id="upload-form" class="upload-form"><h2>Add a design from a photo</h2><p>The model tags the photo, then the piece joins a theme and the customer feed. Nothing is added if the tag check fails.</p><div class="upload-fields"><label>Photo<input name="image" type="file" accept="image/jpeg,image/png,image/webp" required></label><label>Design name<input name="name" maxlength="60" placeholder="New stock item" required></label><label>Price (HKD)<input name="price" type="number" min="1" max="100000" step="1" value="300" required></label><label>Passcode (only if set)<input name="passcode" autocomplete="off"></label></div><button class="button button-dark" type="submit">Add and tag ↗</button><p id="upload-status" role="status"></p></form>
-      <details class="ai-panel"><summary>AI / Product image visual tags (optional)</summary><p>Grouping uses fixed sample tags by default. Choose 1–9 items and let a model read the visible style, colour, outline and occasion. The result shows on its own. It does not change sample prices or themes, and it does not judge material.</p><label><input type="checkbox" data-ai-consent="stock">I agree that the chosen sample images and product IDs go to a large language model. No customer photo or personal data is sent.</label><button class="button button-dark" type="button" data-ai="stock">Model product tags ↗</button><p id="ai-stock-status" role="status"></p><pre id="ai-stock-result"></pre></details>
-      <div id="inventory-output" hidden><h2>Theme groups</h2><div id="inventory-drops" class="drop-grid"></div><details class="structured-output"><summary>Structured tags and groups JSON</summary><pre id="inventory-json"></pre></details></div>
-      <section class="supplier-dashboard"><div class="inventory-toolbar"><h2>Show → Want · pooled interest</h2><div><button id="refresh-dashboard" class="text-button" type="button">Refresh ↻</button><button id="reset-demo" class="text-button demo-reset" type="button">Reset demo counters</button></div></div><p class="catalog-note">Want rate = likes / views. Saves are counted separately. With no views it shows “—”; we do not claim market demand from it. A reset clears the demo data.</p><div id="dashboard-totals" class="dashboard-totals"></div><p id="overlooked-summary" class="overlooked-summary"></p><div class="dashboard-scroll"><table><thead><tr><th>Design / sample</th><th>Views</th><th>Likes</th><th>Want rate</th><th>Saves</th><th data-reservation-ui>Reserved now / 6</th><th data-reservation-ui>Activation stage</th><th data-reservation-ui>Price now</th></tr></thead><tbody id="dashboard-rows"></tbody></table></div><p id="dashboard-error" class="form-error" role="alert"></p></section><section class="supplier-dashboard drop-timing" hidden><div class="inventory-toolbar"><h2>Drop timing · rule and timed window</h2><button id="refresh-drops" class="text-button" type="button">Check again ↻</button></div><p class="catalog-note">A rule, not a prediction: the signal reads the likes in the last 48 hours and how much of the gap to the next price tier is filled. Opening a window is your action. Customers then see the lower price with a real countdown. When the window ends, the price goes back up.</p><div class="dashboard-scroll"><table><thead><tr><th>Design</th><th>Signal</th><th>Why</th><th>Timed window</th></tr></thead><tbody id="drop-timing-rows"></tbody></table></div><p id="drop-timing-error" class="form-error" role="alert"></p></section>
-      <div class="stage-actions"><a class="back-link" href="#home">← Back home</a><a class="button button-dark" href="#choice">Customer experience ↗</a></div>
+    <section class="page studio-page" data-page="inventory" hidden>
+      <div class="studio-shell">
+        <aside class="studio-sidebar">
+          <div class="eyebrow">SUPPLIER STUDIO</div>
+          <h2 class="studio-mark">GEMDROP<br><em>Studio</em></h2>
+          <nav class="studio-nav" aria-label="Supplier Studio sections">
+            <button type="button" class="studio-nav-item is-active" data-studio-nav="overview">Overview</button>
+            <button type="button" class="studio-nav-item" data-studio-nav="inventory">Inventory</button>
+            <button type="button" class="studio-nav-item" data-studio-nav="audience">Audience Insights</button>
+            <button type="button" class="studio-nav-item" data-studio-nav="signals">Demand Signals</button>
+            <button type="button" class="studio-nav-item" data-studio-nav="collections">Collections</button>
+          </nav>
+          <p class="catalog-note">Sample collection · nine designs. All numbers come from recorded demo activity only.</p>
+          <a class="back-link" href="#home">← Consumer site</a>
+        </aside>
+        <div class="studio-main">
+          <section class="studio-section" id="studio-overview" data-studio-section="overview">
+            <div class="section-heading"><div><div class="eyebrow">SUPPLIER STUDIO / OVERVIEW</div><h1>Understand what <em>customers want.</em></h1><p>Exposures, likes, saves, want rate and reservations stay separate. No invented demand score.</p></div><span id="inventory-source" class="demo-pill"></span></div>
+            <section class="supplier-dashboard">
+              <div class="inventory-toolbar"><h2>Product performance · sample collection</h2><div><button id="refresh-dashboard" class="text-button" type="button">Refresh ↻</button><button id="reset-demo" class="text-button demo-reset" type="button">Reset demo counters</button></div></div>
+              <p class="catalog-note">Want rate = likes / views. Saves are counted separately. With no views it shows “—”; we do not claim market demand from it. All numbers are from this demo sample only.</p>
+              <div id="dashboard-totals" class="dashboard-totals"></div>
+              <p id="overlooked-summary" class="overlooked-summary"></p>
+              <div class="dashboard-scroll"><table><thead><tr><th>Design / sample</th><th>Views</th><th>Likes</th><th>Want rate</th><th>Saves</th><th data-reservation-ui>Reserved now / 6</th><th data-reservation-ui>Activation stage</th><th data-reservation-ui>Price now</th></tr></thead><tbody id="dashboard-rows"></tbody></table></div>
+              <p id="dashboard-error" class="form-error" role="alert"></p>
+            </section>
+          </section>
+          <section class="studio-section" id="studio-inventory" data-studio-section="inventory">
+            <div class="section-heading"><div><div class="eyebrow">SUPPLIER STUDIO / INVENTORY</div><h1>Inventory <em>library.</em></h1><p>Existing sample stock and its tags. Click a design to see its demand details.</p></div></div>
+            <div class="inventory-layout">
+              <div class="inventory-panel"><div class="inventory-toolbar"><h2 id="inventory-count"></h2><button id="inventory-select-all" class="text-button" type="button">Select all / clear all</button></div><div id="inventory-products" class="inventory-grid"></div><p id="inventory-error" class="form-error" role="alert"></p></div>
+              <article id="product-insight" class="product-insight" aria-live="polite"><p class="catalog-note">Select a design to see exposures, likes, saves, reservations and a simple interpretation.</p></article>
+            </div>
+            <form id="upload-form" class="upload-form"><h2>Add a design from a photo</h2><p>The model tags the photo, then the piece joins a theme and the customer feed. Nothing is added if the tag check fails. This is a local demo upload.</p><div class="upload-fields"><label>Photo<input name="image" type="file" accept="image/jpeg,image/png,image/webp" required></label><label>Design name<input name="name" maxlength="60" placeholder="New stock item" required></label><label>Price (HKD)<input name="price" type="number" min="1" max="100000" step="1" value="300" required></label><label>Passcode (only if set)<input name="passcode" autocomplete="off"></label></div><button class="button button-dark" type="submit">Add and tag ↗</button><p id="upload-status" role="status"></p></form>
+            <details class="ai-panel"><summary>AI / Product image visual tags (optional)</summary><p>Grouping uses fixed sample tags by default. Choose 1–9 items and let a model read the visible style, colour, outline and occasion. The result shows on its own. It does not change sample prices or themes, and it does not judge material.</p><label><input type="checkbox" data-ai-consent="stock">I agree that the chosen sample images and product IDs go to a large language model. No customer photo or personal data is sent.</label><button class="button button-dark" type="button" data-ai="stock">Model product tags ↗</button><p id="ai-stock-status" role="status"></p><pre id="ai-stock-result"></pre></details>
+          </section>
+          <section class="studio-section" id="studio-audience" data-studio-section="audience">
+            <div class="section-heading"><div><div class="eyebrow">SUPPLIER STUDIO / AUDIENCE INSIGHTS</div><h1>What styles <em>attract interest.</em></h1><p>Aggregated from recorded views, likes and saves on the sample designs. Small sample; not the whole market.</p></div></div>
+            <div id="audience-insights" class="insight-grid"></div>
+            <p id="audience-note" class="catalog-note"></p>
+          </section>
+          <section class="studio-section" id="studio-signals" data-studio-section="signals">
+            <div class="section-heading"><div><div class="eyebrow">SUPPLIER STUDIO / DEMAND SIGNALS</div><h1>Demand <em>signals.</em></h1><p>Plain readings of the real counts. No forecast and no predicted sales.</p></div></div>
+            <div id="demand-signals" class="signal-list"></div>
+            <section class="supplier-dashboard drop-timing" hidden><div class="inventory-toolbar"><h2>Drop timing · rule and timed window</h2><button id="refresh-drops" class="text-button" type="button">Check again ↻</button></div><p class="catalog-note">A rule, not a prediction: the signal reads the likes in the last 48 hours and how much of the gap to the next price tier is filled. Opening a window is your action. Customers then see the lower price with a real countdown. When the window ends, the price goes back up.</p><div class="dashboard-scroll"><table><thead><tr><th>Design</th><th>Signal</th><th>Why</th><th>Timed window</th></tr></thead><tbody id="drop-timing-rows"></tbody></table></div><p id="drop-timing-error" class="form-error" role="alert"></p></section>
+          </section>
+          <section class="studio-section" id="studio-collections" data-studio-section="collections">
+            <div class="section-heading"><div><div class="eyebrow">SUPPLIER STUDIO / COLLECTIONS</div><h1>Curate a <em>collection.</em></h1><p>Group existing designs into a theme for the consumer Discover page.</p></div></div>
+            <div class="collection-toolbar"><label>Collection name<input id="collection-name" maxlength="40" placeholder="Quiet Light edit"></label><button id="generate-drops" class="button button-dark" type="button">Preview collection ↗</button></div>
+            <p class="catalog-note">Collections are sample groupings by the fixed main style tag. Selection uses the checkboxes in Inventory. No campaign or automation is added.</p>
+            <div id="inventory-output" hidden><h2>Theme groups</h2><div id="inventory-drops" class="drop-grid"></div><details class="structured-output"><summary>Structured tags and groups JSON</summary><pre id="inventory-json"></pre></details></div>
+          </section>
+          <div class="stage-actions"><a class="back-link" href="#home">← Back home</a><a class="button button-dark" href="#choice">Customer experience ↗</a></div>
+        </div>
+      </div>
     </section>
     <form id="journey">
       <section class="page journey-page" data-page="photos" hidden><div class="journey-inner"><div class="journey-heading"><div class="eyebrow">OPTIONAL / PERSONAL MATCH</div><h1>A little <em>closer to you.</em></h1><p>You can skip photos. The full flow still works.</p></div><div class="photo-card"><div class="upload-grid"><label class="upload" id="upload-hand"><input type="file" accept="image/jpeg,image/png,image/webp" data-photo="hand"><span class="upload-plus">＋</span><strong>Hand photo</strong><small>Visible proportions</small></label><label class="upload" id="upload-face"><input type="file" accept="image/jpeg,image/png,image/webp" data-photo="face"><span class="upload-plus">＋</span><strong>Face photo</strong><small>Visible outfit</small></label><label class="upload" id="upload-body"><input type="file" accept="image/jpeg,image/png,image/webp" data-photo="body"><span class="upload-plus">＋</span><strong>Full body photo</strong><small>Visible clothing</small></label></div><p class="photo-disclosure">After you press next, the chosen photos go to a large language model. Upload only photos you have the right to use. We do not infer identity, personality, height or weight. Up to 8MB each.</p><button id="clear-photos" class="clear-photos" type="button">Clear photos ×</button><p id="photo-error" class="form-error" role="alert"></p></div><div class="journey-actions"><a id="photos-back" class="back-link" href="#discover">← Back to browsing</a><a id="photos-next" class="button button-dark" href="#preferences">Next: jewellery taste →</a></div></div></section>
@@ -106,6 +177,6 @@
     </form>
     <section class="page section-wrap" data-page="results" hidden><div class="section-heading"><div><div class="eyebrow">PERSONAL MATCH / YOUR REPORT</div><h1>A clear <em>styling note.</em></h1><p>Your answers lead. Photos only add visible styling references, not a personality test.</p></div><a class="text-button" href="#preferences">Change answers ↗</a></div><article class="profile-main"><h2 id="profile-title"></h2><p id="profile-description"></p><p id="profile-rhythm"></p><p id="profile-inspiration"></p></article><details class="profile-details"><summary>Answers and photos ＋</summary><div class="profile-details-content" id="profile-observations"></div></details><div class="photo-analysis-status" hidden><span role="status"></span><button class="retry-photo-analysis" type="button" hidden>Retry analysis</button></div><div id="photo-choice" class="photo-choice" hidden><p>Photo styling clues: <span id="photo-clues"></span></p><label><input id="photo-confirm" type="checkbox">These clues match my idea. Use them as extra support for the matches.</label><small>If you do not tick this, only your answers and recorded taste are used.</small></div><button id="questionnaire-only" class="text-button" type="button" hidden>Do not wait for photos, use answers only ↗</button><div class="stage-actions"><a class="back-link" href="#lifestyle">← Change answers</a><a id="results-next" class="button button-dark" href="#recommendations">See matched designs →</a></div></section>
   </main>
-  <footer><div class="footer-inner"><a class="brand" href="#home">gemdrop<span>✳</span></a><p>UNLOCK THE UNSEEN.</p></div><div class="footer-bottom"><span>GEMDROP / EXPOSURE, NOT PREDICTION</span><span>Samples are labelled · no real sales promise</span></div></footer>
+  <footer><div class="footer-inner"><a class="brand" href="#home">gemdrop<span>✳</span></a><p>DISCOVER JEWELLERY THAT FEELS LIKE YOU.</p></div><div class="footer-bottom"><span>GEMDROP / EXPOSURE, NOT PREDICTION</span><span>Samples are labelled · no real sales promise</span></div></footer>
 </body>
 </html>

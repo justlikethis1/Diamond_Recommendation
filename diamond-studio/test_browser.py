@@ -1026,10 +1026,10 @@ class GemdropBrowserTests(unittest.TestCase):
         self.assertEqual(self.page.locator("#dashboard-rows tr").first.locator("td").count(), 8)
         self.assertFalse(any("/api/commerce/reserve" in url for url in requests))
 
-    def test_demand_radar_is_the_landing_page_and_demo_path_stays_clean(self):
+    def test_home_is_the_editorial_landing_and_supplier_studio_stays_clean(self):
         self.page.goto(self.url)
-        self.visible_page("inventory")
-        expect(self.page.locator("#dashboard-totals")).to_be_visible()
+        self.visible_page("home")
+        expect(self.page.locator("#start-button")).to_be_visible()
         expect(self.page.locator(".nav-primary")).to_be_visible()
         self.assertEqual(self.page.locator('a[href="#photos"]').count(), 0)
         expect(self.page.locator(".drop-timing")).to_be_hidden()
@@ -1037,6 +1037,7 @@ class GemdropBrowserTests(unittest.TestCase):
         self.page.goto(self.url + "/supplier")
         expect(self.page.locator('[data-page="inventory"]')).to_be_visible()
         expect(self.page).to_have_url(self.url + "/supplier#inventory")
+        expect(self.page.locator("#dashboard-totals")).to_be_visible()
         self.page.goto(self.url + "/#photos")
         expect(self.page.locator('[data-page="photos"]')).to_be_hidden()
         self.assertEqual(self.page.locator(".dashboard-scroll:visible").count(), 1)

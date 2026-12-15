@@ -1,16 +1,23 @@
-# GEMDROP · Unlock the unseen
+# GEMDROP · Discover jewellery that feels like you
 
-An AI demand radar and capsule activation engine for wholesale dead stock.
-Built with Flask, SQLite, Pillow and plain HTML / CSS / JavaScript. Nine
-sample designs cost **HK$200–HK$400** (whole HKD).
+A visual jewellery discovery platform that connects consumer taste with
+supplier inventory intelligence. Built with Flask, SQLite, Pillow and plain
+HTML / CSS / JavaScript. Nine sample designs cost **HK$200–HK$400** (whole HKD).
 
-The consumer side ("Capsule Lab") is a live demand-testing interface. A visitor
-swipes, likes and reserves a design. A design activates its capsule only when
-enough people reserve it (2 / 4 / 6 reservations). The supplier dashboard
-("Demand Radar") is the main value screen: views, likes, reservations, want
-rate, activation stage and overlooked winners.
+The consumer experience opens on an editorial homepage. A visitor swipes,
+likes and saves sample designs in Discover, builds a moodboard, and gets a
+GEM ID identity card built only from the recorded taste weights. Matched
+designs show real catalogue items with reasons. A reservation is free and is
+not a purchase.
 
-A reservation is not a sale. There is no checkout, no payment, no shipping and
+The Supplier Studio (`#inventory` or `/supplier`) has its own sidebar:
+Overview (views, likes, saves, want rate, reservations, stage), Inventory
+(product library, demo photo upload, optional AI tags), Audience Insights
+(aggregated tag interest with sample size), Demand Signals (plain readings of
+the counts) and Collections (preview a named theme group).
+
+No fake analytics or forecasts. Every number comes from recorded demo activity
+on the nine sample designs. There is no checkout, no payment, no shipping and
 no countdown timer.
 
 ## Start

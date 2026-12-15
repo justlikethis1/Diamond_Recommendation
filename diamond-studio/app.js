@@ -1,4 +1,4 @@
-const pages = ["home", "choice", "discover", "find", "recommendations", "terminal", "gemid", "inventory", "photos", "preferences", "lifestyle", "results"];
+const pages = ["home", "choice", "discover", "moodboard", "find", "recommendations", "terminal", "gemid", "inventory", "photos", "preferences", "lifestyle", "results"];
 const consent = document.querySelector("#privacy-consent");
 const reservationDemoEnabled = document.body.dataset.reservations === "visible";
 const styles = { minimal: "Minimal", romantic: "Romantic", bold: "Bold", unknown: "Any style" };
@@ -27,6 +27,9 @@ let dropTimerKey = null;
 let aiGeneration = 0;
 let currentPage = "home";
 let findContext = null;
+let lastDashboard = null;
+let insightProductId = null;
+const pinnedMoodboard = new Set();
 const aiCache = new Map();
 const aiPending = new Map();
 const photos = {};
@@ -71,6 +74,88 @@ function featureLabel(key) {
   const [field, value] = key.split(":");
   return ({ style: styles, metal: metals, texture: textures, occasion: occasions })[field]?.[value] || value;
 }
+const identityTitles = {
+  minimal: ["THE QUIET MINIMALIST", "Light lines · Clear points · Everyday ease"],
+  romantic: ["THE SOFT ROMANTIC", "Soft shapes · Fine detail · Warm tones"],
+  bold: ["THE MODERN SCULPTOR", "Organic forms · Mixed tones · Statement silhouettes"]
+};
+const metalSwatches = {
+  gold: [["Warm gold", "#A58B64"], ["Champagne", "#D8C7AB"], ["Paper", "#FFFDF9"]],
+  silver: [["Cool silver", "#B9BDB4"], ["Muted olive", "#89917A"], ["Porcelain", "#F6F2EA"]],
+  rose: [["Soft rose", "#A96F72"], ["Blush", "#D9B7B5"], ["Paper", "#FFFDF9"]]
+};
+function gemIdentityCode() {
+  try {
+    let code = localStorage.getItem("gemdrop_gem_id");
+    if (!code) { code = "GD-" + Math.random().toString(36).slice(2, 6).toUpperCase(); localStorage.setItem("gemdrop_gem_id", code); }
+    return code;
+  } catch { return "GD-SAMPLE"; }
+}
+function positiveEntries() {
+  return Object.entries(state.taste.weights).filter(([, weight]) => weight > 0).sort((a, b) => b[1] - a[1]);
+}
+function renderPalette(containerId, entries) {
+  const box = document.querySelector(`#${containerId}`); if (!box) return;
+  const style = entries.find(([key]) => key.startsWith("style:"));
+  const seen = new Set(); const swatches = [];
+  for (const [key] of entries.filter(([tag]) => tag.startsWith("metal:"))) {
+    const metal = key.split(":")[1];
+    (metalSwatches[metal] || []).forEach(([label, colour]) => {
+      if (!seen.has(colour)) { seen.add(colour); swatches.push([label, colour]); }
+    });
+  }
+  if (!swatches.length) {
+    const styleKey = style ? style[0].split(":")[1] : null;
+    const fallback = {
+      minimal: [["Champagne", "#A58B64"], ["Porcelain", "#F6F2EA"], ["Paper", "#FFFDF9"]],
+      romantic: [["Muted berry", "#A96F72"], ["Champagne", "#A58B64"], ["Paper", "#FFFDF9"]],
+      bold: [["Charcoal", "#292B28"], ["Muted olive", "#89917A"], ["Champagne", "#A58B64"]]
+    }[styleKey] || [["Porcelain", "#F6F2EA"], ["Charcoal", "#292B28"], ["Champagne", "#A58B64"]];
+    fallback.forEach(([label, colour]) => swatches.push([label, colour]));
+  }
+  box.replaceChildren(...swatches.slice(0, 5).map(([label, colour]) => {
+    const chip = document.createElement("span"); chip.className = "swatch"; chip.title = label;
+    const dot = document.createElement("i"); dot.style.background = colour; const text = document.createElement("b"); text.textContent = label;
+    chip.append(dot, text); return chip;
+  }));
+}
+function moodboardProducts() {
+  const ids = new Set([...(state.moodboard?.saved || []), ...(state.moodboard?.liked || [])]);
+  return state.products.filter((product) => ids.has(product.id) || product.reserved);
+}
+function renderMoodboard() {
+  const grid = document.querySelector("#moodboard-grid"); if (!grid || !state) return;
+  const entries = positiveEntries();
+  renderPalette("moodboard-palette", entries);
+  const items = moodboardProducts().sort((a, b) => Number(pinnedMoodboard.has(b.id)) - Number(pinnedMoodboard.has(a.id)));
+  document.querySelector("#moodboard-empty").hidden = items.length > 0;
+  const liked = new Set(state.moodboard?.liked || []), saved = new Set(state.moodboard?.saved || []);
+  grid.replaceChildren(...items.map((product) => {
+    const tile = document.createElement("article"); tile.className = "moodboard-tile"; tile.dataset.productId = product.id;
+    const image = document.createElement("img"); image.src = product.image; image.alt = product.name;
+    const body = document.createElement("div"); body.className = "moodboard-tile-body";
+    const name = document.createElement("strong"); name.textContent = product.name;
+    const tags = document.createElement("small"); tags.textContent = `${styles[product.styles?.[0]] || "—"} · ${metals[product.metals?.[0]] || "—"} · ${occasions[product.occasions?.[0]] || "—"}`;
+    const badges = document.createElement("span"); badges.className = "moodboard-badges";
+    [saved.has(product.id) ? "Saved" : "", liked.has(product.id) ? "Liked" : "", product.reserved ? "Reserved" : ""].filter(Boolean).forEach((label) => {
+      const badge = document.createElement("i"); badge.textContent = label; badges.append(badge);
+    });
+    const actions = document.createElement("div"); actions.className = "moodboard-actions";
+    const pin = document.createElement("button"); pin.type = "button"; pin.className = "text-button";
+    pin.textContent = pinnedMoodboard.has(product.id) ? "Unpin" : "Pin";
+    pin.addEventListener("click", () => { if (pinnedMoodboard.has(product.id)) pinnedMoodboard.delete(product.id); else pinnedMoodboard.add(product.id); renderMoodboard(); });
+    actions.append(pin);
+    if (product.reserved) {
+      const cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "text-button"; cancel.textContent = "Cancel reservation";
+      cancel.addEventListener("click", async () => {
+        try { applyState(await api("/api/commerce/reserve", { product_id: product.id, active: false })); notify("Reservation cancelled."); }
+        catch (problem) { notify(problem.message); }
+      });
+      actions.append(cancel);
+    }
+    body.append(name, tags, badges, actions); tile.append(image, body); return tile;
+  }));
+}
 function renderGemId() {
   const entries = Object.entries(state.taste.weights).filter(([, weight]) => weight > 0).sort((a, b) => b[1] - a[1]);
   document.querySelector("#gemid-summary").textContent = entries.length
@@ -90,6 +175,18 @@ function renderGemId() {
     tile.append(image, title, info); return tile;
   }));
   if (!reserved.length) document.querySelector("#my-reservations").textContent = "No demo reservations yet. Find a design you like, reserve it for free and invite friends.";
+  const codeBox = document.querySelector("#gemid-code"); if (codeBox) codeBox.textContent = gemIdentityCode();
+  const styleEntry = entries.find(([key]) => key.startsWith("style:"));
+  const styleKey = styleEntry ? styleEntry[0].split(":")[1] : null;
+  const identity = identityTitles[styleKey];
+  document.querySelector("#gemid-title").textContent = identity ? identity[0] : state.taste.signal_count ? "A STYLE IN PROGRESS" : "YOUR GEM ID IS FORMING";
+  const subtitle = entries.length ? entries.slice(0, 3).map(([key]) => featureLabel(key)).join(" · ") : "Like or save a few designs to reveal your visual direction.";
+  document.querySelector("#gemid-subtitle").textContent = identity ? `${identity[1]} · ${subtitle}` : subtitle;
+  renderPalette("gemid-palette", entries);
+  const refs = moodboardProducts().slice(0, 4);
+  const refBox = document.querySelector("#gemid-refs");
+  refBox.replaceChildren(...refs.map((product) => { const image = document.createElement("img"); image.src = product.image; image.alt = product.name; return image; }));
+  if (!refs.length) refBox.textContent = "Your liked and saved designs appear here.";
   updateAIViews();
 }
 function invitationUrl(product) {
@@ -143,6 +240,7 @@ function renderInventory() {
     item.querySelector("img").src = product.image; item.querySelector("img").alt = product.name;
     item.querySelector("span").textContent = product.name;
     item.querySelector("small").textContent = `${styles[product.styles[0]]} · fixed tags · ${sourceLabel(product)}`;
+    item.addEventListener("click", () => { insightProductId = product.id; renderProductInsight(); });
     return item;
   }));
   document.querySelector("#inventory-source").textContent = "Fixed sample data · counts start at zero";
@@ -195,8 +293,8 @@ function applyState(next) {
   if (hasInvitation) notice.textContent = invited
     ? `A friend invited you to reserve “${invited.name}”: ${invited.quantity} / ${invited.case_size} now, ${money(invited.current_price)} for now. Agree below to see it.`
     : "The design in this invite does not exist. Check the link. You can still browse the other samples.";
-  document.querySelector("#start-button").innerHTML = invited ? "See the invite <span>↗</span>" : "Choose my experience <span>↗</span>";
-  renderGemId(); updateProductControls();
+  document.querySelector("#start-button").innerHTML = invited ? "See the invite <span>↗</span>" : "Start Discovering <span>↗</span>";
+  renderGemId(); renderMoodboard(); updateProductControls();
 }
 function updateConsentControls() {
   consent.disabled = !state || consentUpdateInProgress;
@@ -212,15 +310,19 @@ function setMode(nextMode) {
 }
 function showPage() {
   if (!state) return;
-  if (!location.hash || location.hash === "#") { location.replace("#inventory"); return; }
+  if (!location.hash || location.hash === "#") { location.replace(location.pathname.replace(/\/+$/, "").endsWith("/supplier") ? "#inventory" : "#home"); return; }
   let page = location.hash.slice(1);
   // The photo step is out of the demo path. Old links go back to the current view.
   if (page === "photos") { location.replace(state.consent ? (mode === "find" ? "#find" : mode === "discover" ? "#discover" : "#choice") : "#inventory"); return; }
   if (["market", "fair", "dip"].includes(page)) { location.replace(mode === "find" && reportReady ? "#terminal" : "#choice"); return; }
   if (page === "insights") { location.replace("#results"); return; }
   if (!pages.includes(page)) { location.replace("#home"); return; }
-  if (!["home", "inventory"].includes(page) && !state.consent) { location.replace("#home"); return; }
-  if (!["home", "inventory", "choice"].includes(page) && !mode) { location.replace("#choice"); return; }
+  if (!["home", "inventory"].includes(page) && !state.consent) {
+    notify(page === "discover" ? "Tick the consent box on the home page, then press Start Discovering." : "Tick the consent box on the home page first to open this page.");
+    location.replace("#home");
+    return;
+  }
+  if (!["home", "inventory", "choice", "moodboard", "gemid"].includes(page) && !mode) { location.replace("#choice"); return; }
   if (["find", "discover"].includes(page) && page !== mode) setMode(page);
   if (page === "results" && !profile) { location.replace("#lifestyle"); return; }
   if (["recommendations", "terminal"].includes(page) && !reportReady) { location.replace(profile ? "#results" : mode === "find" ? "#find" : "#discover"); return; }
@@ -246,7 +348,7 @@ function showPage() {
   const heading = document.querySelector(`[data-page="${page}"] h1`);
   if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
   window.scrollTo(0, 0);
-      document.title = `${{     home: "Unlock the unseen", choice: "Choose intent", discover: "Capsule Lab", find: "Find",     inventory: "Demand Radar", gemid: "GEM ID", terminal: "Matched designs", recommendations: "Designs for you", photos: "Optional photos", preferences: "Jewellery taste", lifestyle: "Your life", results: "Match report" }[page]} | GEMDROP`;
+      document.title = `${{     home: "Discover jewellery that feels like you", choice: "Choose intent", discover: "Discover", moodboard: "Moodboard", find: "Find",     inventory: "Supplier Studio", gemid: "GEM ID", terminal: "Matched designs", recommendations: "Designs for you", photos: "Optional photos", preferences: "Jewellery taste", lifestyle: "Your life", results: "Match report" }[page]} | GEMDROP`;
 }
 const exposureObserver = new IntersectionObserver((entries) => {
   if (entries.some((entry) => entry.isIntersecting && entry.target.dataset.stackPosition === "0")) ensureShown();
@@ -532,6 +634,84 @@ async function refreshDropTiming() {
     note.textContent = "";
   } catch (problem) { note.textContent = problem.message; }
 }
+const tagLabels = { style: styles, metal: metals, occasion: occasions };
+function median(values) {
+  if (!values.length) return 0;
+  const sorted = [...values].sort((a, b) => a - b), mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+function insightText(metric, medianSaves) {
+  if (!metric || !metric.shown) return "No recorded exposures yet. Open a design in the consumer experience to start the sample.";
+  const base = `${metric.shown} exposure${metric.shown === 1 ? "" : "s"}, ${metric.right} like${metric.right === 1 ? "" : "s"}, ${metric.saved} save${metric.saved === 1 ? "" : "s"}, ${metric.reserved} reservation${metric.reserved === 1 ? "" : "s"}.`;
+  if (metric.shown < 8) return `${base} Early signal, small sample: fewer than 8 exposures.`;
+  if (metric.saved > medianSaves) return `${base} This design has received more saves than the median product in the same sample collection.`;
+  if (metric.want_rate !== null && metric.want_rate >= 0.5) return `${base} Half or more of the views became likes in this sample.`;
+  return `${base} Interest is in line with the rest of the sample collection.`;
+}
+function renderProductInsight() {
+  const box = document.querySelector("#product-insight"); if (!box || !state) return;
+  const product = state.products.find((item) => item.id === insightProductId) || state.products[0];
+  if (!product) return;
+  const metric = lastDashboard?.products.find((item) => item.id === product.id);
+  const medianSaves = median((lastDashboard?.products || []).map((item) => item.saved));
+  box.replaceChildren();
+  const image = document.createElement("img"); image.src = product.image; image.alt = product.name; image.className = "insight-image";
+  const eyebrow = document.createElement("span"); eyebrow.className = "eyebrow"; eyebrow.textContent = "PRODUCT DEMAND INSIGHT";
+  const title = document.createElement("h2"); title.textContent = product.name;
+  const attrs = document.createElement("p"); attrs.className = "insight-attrs"; attrs.textContent = `${categories[product.category] || product.category} · ${styles[product.styles?.[0]] || "—"} · ${metals[product.metals?.[0]] || "—"} · ${occasions[product.occasions?.[0]] || "—"} · ${textures[product.texture] || "—"}`;
+  const price = document.createElement("p"); price.className = "catalog-note"; price.textContent = `Sample price ${money(product.price)} · case size ${product.case_size} · stage ${metric?.stage || "Threshold not met"}`;
+  const list = document.createElement("dl"); list.className = "insight-metrics";
+  [["Exposures", metric ? metric.shown : "—"], ["Likes", metric ? metric.right : "—"], ["Saves", metric ? metric.saved : "—"],
+    ["Want rate", metric?.want_rate == null ? "—" : `${(metric.want_rate * 100).toFixed(1)}%`], ["Reservations", metric ? `${metric.reserved} / ${metric.case_size}` : "—"]].forEach(([label, value]) => {
+    const wrap = document.createElement("div"); const dt = document.createElement("dt"); dt.textContent = label; const dd = document.createElement("dd"); dd.textContent = value; wrap.append(dt, dd); list.append(wrap);
+  });
+  const reading = document.createElement("p"); reading.className = "insight-reading"; reading.textContent = insightText(metric, medianSaves);
+  box.append(image, eyebrow, title, attrs, price, list, reading);
+}
+function renderAudience(result) {
+  const box = document.querySelector("#audience-insights"); if (!box || !state) return;
+  const totals = {};
+  for (const metric of result.products) {
+    const product = state.products.find((item) => item.id === metric.id); if (!product) continue;
+    const keys = [...(product.styles || []).map((value) => `style:${value}`), ...(product.metals || []).map((value) => `metal:${value}`), ...(product.occasions || []).map((value) => `occasion:${value}`)];
+    for (const key of keys) {
+      const row = totals[key] || (totals[key] = { key, shown: 0, right: 0, saved: 0, designs: new Set() });
+      row.shown += metric.shown; row.right += metric.right; row.saved += metric.saved; row.designs.add(metric.id);
+    }
+  }
+  const rows = Object.values(totals).filter((row) => row.shown > 0 || row.right > 0 || row.saved > 0).sort((a, b) => (b.right + b.saved) - (a.right + a.saved));
+  const max = Math.max(1, ...rows.map((row) => row.right + row.saved));
+  const note = document.querySelector("#audience-note");
+  const totalViews = result.products.reduce((sum, item) => sum + item.shown, 0);
+  const active = rows.reduce((maxCount, row) => Math.max(maxCount, row.designs.size), 0);
+  note.textContent = rows.length
+    ? `Sample size: ${totalViews} recorded exposures across at most ${active} designs in this demo collection. Early signal only, not an estimate of the Hong Kong jewellery market.`
+    : "No recorded consumer activity yet. Insights appear after visitors view, like or save designs in Discover.";
+  box.replaceChildren(...rows.slice(0, 8).map((row) => {
+    const card = document.createElement("article"); card.className = "insight-card";
+    const [field] = row.key.split(":");
+    const kind = document.createElement("span"); kind.className = "eyebrow"; kind.textContent = { style: "STYLE DIRECTION", metal: "METAL TONE", occasion: "OCCASION" }[field] || field;
+    const title = document.createElement("strong"); title.textContent = featureLabel(row.key);
+    const bar = document.createElement("div"); bar.className = "insight-bar"; const fill = document.createElement("i"); fill.style.width = `${Math.round((row.right + row.saved) / max * 100)}%`; bar.append(fill);
+    const text = document.createElement("small"); text.textContent = `${row.shown} views · ${row.right} likes · ${row.saved} saves · ${row.designs.size} design${row.designs.size === 1 ? "" : "s"}`;
+    card.append(kind, title, bar, text); return card;
+  }));
+}
+function renderDemandSignals(result) {
+  const box = document.querySelector("#demand-signals"); if (!box || !state) return;
+  const medianSaves = median(result.products.map((item) => item.saved));
+  box.replaceChildren(...result.products.map((metric) => {
+    const product = state.products.find((item) => item.id === metric.id);
+    const card = document.createElement("article"); card.className = "signal-card";
+    const title = document.createElement("strong"); title.textContent = metric.name;
+    const badge = document.createElement("span"); badge.className = metric.overlooked ? "overlooked-badge" : "signal-tag";
+    badge.textContent = metric.overlooked ? "Overlooked — higher want rate than expected" : metric.small_sample ? "Early signal, small sample" : "Sample signal";
+    const line = document.createElement("p"); line.textContent = insightText(metric, medianSaves);
+    card.append(title, badge, line);
+    if (product) { const tags = document.createElement("small"); tags.textContent = `${styles[product.styles?.[0]] || "—"} · ${metals[product.metals?.[0]] || "—"} · ${occasions[product.occasions?.[0]] || "—"}`; card.append(tags); }
+    return card;
+  }));
+}
 async function refreshDashboard() {
   const requestVersion = ++dashboardRequestVersion, actionVersion = mutationVersion;
   try {
@@ -582,6 +762,8 @@ async function refreshDashboard() {
       return row;
     }));
     document.querySelector("#dashboard-error").textContent = "";
+    lastDashboard = result;
+    renderAudience(result); renderDemandSignals(result); renderProductInsight();
   } catch (problem) {
     if (requestVersion === dashboardRequestVersion && actionVersion === mutationVersion && !pendingWrites)
       document.querySelector("#dashboard-error").textContent = `Sync failed: ${problem.message}`;
@@ -963,12 +1145,31 @@ document.querySelector("#generate-drops").addEventListener("click", () => {
   if (!ids.length) { document.querySelector("#inventory-error").textContent = "Choose at least one design."; return; }
   const products = state.products.filter((product) => ids.includes(product.id));
   renderDrops(document.querySelector("#inventory-drops"), products, false);
-  document.querySelector("#inventory-json").textContent = JSON.stringify({ schema_version: 1, source: "existing_tags_rule_grouping", inventory_count: products.length,
+  const collectionName = (document.querySelector("#collection-name")?.value || "").trim() || "Sample collection";
+  document.querySelector("#inventory-json").textContent = JSON.stringify({ schema_version: 1, source: "existing_tags_rule_grouping", collection_name: collectionName, inventory_count: products.length,
     drops: state.themes.map((theme) => ({ id: theme.id, name: theme.name, product_ids: products.filter((product) => product.styles[0] === theme.id).map((product) => product.id) })).filter((drop) => drop.product_ids.length) }, null, 2);
   document.querySelector("#inventory-output").hidden = false;
 });
 document.querySelector("#refresh-dashboard").addEventListener("click", refreshDashboard);
 document.querySelector("#refresh-drops").addEventListener("click", refreshDropTiming);
+document.querySelectorAll("[data-studio-nav]").forEach((button) => button.addEventListener("click", () => {
+  document.querySelectorAll("[data-studio-nav]").forEach((item) => item.classList.toggle("is-active", item === button));
+  const section = document.querySelector(`[data-studio-section="${button.dataset.studioNav}"]`);
+  if (section) section.scrollIntoView({ behavior: "smooth", block: "start" });
+}));
+document.querySelector("#gemid-matches")?.addEventListener("click", () => {
+  location.hash = mode === "find" && reportReady ? "terminal" : mode === "discover" && reportReady ? "recommendations" : mode === "find" ? "find" : "discover";
+});
+document.querySelector("#gemid-share")?.addEventListener("click", async () => {
+  const text = `My GEMDROP identity: ${document.querySelector("#gemid-title").textContent} — ${document.querySelector("#gemid-subtitle").textContent} (${gemIdentityCode()})`;
+  try {
+    if (navigator.share) { await navigator.share({ title: "My GEM ID · GEMDROP", text }); notify("Share is open."); }
+    else if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(text); notify("GEM ID text copied."); }
+    else notify("Share is not available in this browser. Take a screenshot of your GEM ID card.");
+  } catch (problem) {
+    notify(problem.name === "AbortError" ? "Share cancelled." : `Share is not available: ${problem.message}`);
+  }
+});
 document.querySelector("#upload-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget, status = document.querySelector("#upload-status");
