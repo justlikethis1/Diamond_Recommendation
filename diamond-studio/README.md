@@ -1,24 +1,45 @@
-# GEMDROP · Discover jewellery that feels like you
+# GEMDROP · The Wholesale Stock Exchange
 
-A visual jewellery discovery platform that connects consumer taste with
-supplier inventory intelligence. Built with Flask, SQLite, Pillow and plain
-HTML / CSS / JavaScript. Nine sample designs cost **HK$200–HK$400** (whole HKD).
+A stock-control and collective-buying demo for small jewellery shops.
+Built with Flask, SQLite, Pillow and plain HTML / CSS / JavaScript.
+Nine sample lots cost **HK$200–HK$400** per unit (whole HKD).
 
-The consumer experience opens on an editorial homepage. A visitor swipes,
-likes and saves sample designs in Discover, builds a moodboard, and gets a
-GEM ID identity card built only from the recorded taste weights. Matched
-designs show real catalogue items with reasons. A reservation is free and is
-not a purchase.
+The default landing page (`/` or `#inventory`) is the supplier
+**Stock Control** desk. The buyer desk is at `#home` or `#discover`.
+The header links switch between supplier and buyer views.
 
-The Supplier Studio (`#inventory` or `/supplier`) has its own sidebar:
-Overview (views, likes, saves, want rate, reservations, stage), Inventory
-(product library, demo photo upload, optional AI tags), Audience Insights
-(aggregated tag interest with sample size), Demand Signals (plain readings of
-the counts) and Collections (preview a named theme group).
+## What is on each side
 
-No fake analytics or forecasts. Every number comes from recorded demo activity
-on the nine sample designs. There is no checkout, no payment, no shipping and
-no countdown timer.
+- **Buyer desk** — `#home` (entry and consent), `#discover`
+  (Browse Lots: filter, open a lot, reserve units), `#moodboard`
+  (My Reservations), `#gemid` (Shop Profile: taste signals and shop code).
+- **Lot detail** (`#recommendations`) — wholesale price per unit, stock
+  held, case target, reserved units, a case meter, a unit quantity input
+  and an activation banner at the case target. Skip, Like and Save feed
+  the Shop Profile (GEM-ID).
+- **Supplier Stock Control** — sidebar with Stock Control (`#inventory`),
+  Lots, Demand Intelligence and Reservations.
+  Stock Control shows stock KPIs, demand-detected cards, the lot
+  performance table and "Why flagged?".
+  Lots shows the stock list, per-lot insight, the photo upload form,
+  visual tags and the lot-grouping preview.
+  Demand Intelligence shows recorded signals per lot and style.
+  Reservations shows aggregate unit counts per lot and event log.
+  Suppliers see totals only. No shop identity is shown.
+
+## Demo data and honest numbers
+
+- The nine sample lots are labelled **DEMO DATA** with lot IDs
+  `LOT-001` to `LOT-009` and a demo stock quantity.
+- **Inventory cost value** shows a fixed sample total of **HK$391,000**
+  (DEMO DATA). No cost per unit is recorded. **Stock age** shows
+  "Data required".
+- **Potential wholesale value** uses a labelled sample basis: wholesale
+  price × target, for threshold-reached lots only. It is not a forecast.
+- A reservation is free. It is **not** a payment. No money is collected
+  and no goods have shipped. Supplier approval is a separate step after
+  activation.
+- Each browser gets a cookie. Two windows count as two shops.
 
 ## Start
 
@@ -33,9 +54,9 @@ Open http://127.0.0.1:5050/ . No key is needed for the local demo.
 
 ## Reset the database
 
-The sample stock is seeded when `instance/gemdrop-fashion.sqlite3` is first
-created. To reseed after a price or tier change, stop the server, delete the
-file, and start again. This also clears all demo counters.
+The sample stock is seeded when `instance/gemdrop-fashion.sqlite3` is
+first created. To reseed, stop the server, delete the file, and start
+again. This clears all demo counters.
 
 ```bash
 rm -f instance/gemdrop-fashion.sqlite3
@@ -44,10 +65,13 @@ rm -f instance/gemdrop-fashion.sqlite3
 
 On Windows: `Remove-Item instance\gemdrop-fashion.sqlite3` then `python app.py`.
 
+The reservation table gets a `quantity` column on start (default 1).
+Old rows keep working.
+
 ## AI key and provider settings
 
-The supplier photo upload and the optional AI buttons use one vision model.
-Set the key in the environment:
+The supplier photo upload and the optional AI buttons use one vision
+model. Set the key in the environment:
 
 ```bash
 export DEEPSEEK_API_KEY="sk-..."
@@ -63,89 +87,68 @@ The server reads `.env` on start.
 | `AI_MODEL` | `deepseek-flash` | Model name |
 | `SUPPLIER_PASSCODE` | empty | If set, the upload form must send this passcode |
 
-The code sends OpenAI-style `image_url` messages. A provider that accepts that
-format works without other changes.
-
-Without a key the local demo still works. The upload form and the AI buttons
-show an honest error; nothing is added and no tag is invented.
+Without a key the local demo still works. The upload form and the AI
+buttons show an honest error; nothing is added and no tag is invented.
 
 ## Add a design from a photo (live upload)
 
-On the supplier page, pick a photo, type a name and a price in HKD, then press
-**Add and tag**. One model call reads the photo into type, style, metal,
-occasion, scale, texture and a short summary. The tag check runs before any
-write. If it fails, nothing is added. If it passes, the design joins the stock
-list, the photo is saved as `assets/jewelry/design-*.jpg` (git-ignored), and
-the revision number goes up. The consumer Capsule Lab then updates within one
-poll (about 1.5 s).
+On the supplier Lots page, pick a photo, type a name and a price in HKD,
+then press **Add and tag**. One model call reads the photo into type,
+style, metal, occasion, scale, texture and a short summary. The tag check
+runs before any write. If it fails, nothing is added. If it passes, the
+design joins the stock list, the photo is saved as
+`assets/jewelry/design-*.jpg` (git-ignored), and the revision number goes
+up. The buyer Browse Lots page updates within one poll (about 1.5 s).
 
-## Capsule activation thresholds
+## Case thresholds
 
-Demo-scaled thresholds, case size 6:
+Demo-scaled, case size 6:
 
-| Reservations | Stage label | Price |
+| Reserved units | Stage label | Price |
 | --- | --- | --- |
-| 2 | Batch validated | 80% of the capsule price |
-| 4 | Batch activated | 65% of the capsule price |
-| 6 | Full lot cleared | 50% of the capsule price |
+| 2 | Batch validated | 80% of the wholesale price |
+| 4 | Batch activated | 65% of the wholesale price |
+| 6 | Full lot cleared | 50% of the wholesale price |
 
-The customer card shows the fixed capsule price in HK$ and the current stage,
-for example: "Current Stage: Batch validated · 2 reservations needed", with a
-progress bar labeled "Reservations to activate batch". The rule line says:
-"Capsule activates only when threshold is met; if unmet, reservations are
-released." Real thresholds must follow the supplier's real case size.
-
-## Supplier dashboard (Demand Radar)
-
-- Three large numbers on top: Total Views, Total Likes, Total Reservations
-  (refreshed every 1.5 s).
-- Per design: views, likes, want rate, saves, reserved now / 6 with a progress
-  bar, activation stage label and current price.
-- **Overlooked** badge ("Overlooked — higher want rate than expected") marks a
-  design without the expected-bestseller flag that is in the top 3 by want
-  rate, once it has at least 8 views. It is an early signal, not a prediction.
-- Rows under 8 views say "early signal, small sample".
-- **Reset demo counters** clears views, likes and reservations but keeps the
-  stock list.
+At 6 / 6 units the lot shows "LOT ACTIVATED · CASE QUANTITY REACHED".
+Real thresholds must follow the supplier's real case size.
 
 ## 60-second demo sequence
 
-1. Open **Supplier Dashboard**. It shows the data collected before the demo
-   (ask 10–15 people to open the page, agree, swipe, like and reserve one
-   design; record how many, when, and that it was voluntary).
-2. Point at the three big numbers and the **Overlooked** badge and summary
-   line: "N pieces the supplier did not expect to sell are in the top 3 by
-   want rate."
-3. In **Add a design from a photo**, upload a new photo with a name and an HKD
-   price, press **Add and tag**. The AI tags appear and the design joins its
-   capsule.
-4. Switch to **Capsule Lab** in a second window. Find the new item, press
-   **Like and Reserve** (reservation, not a paid order).
-5. Return to **Supplier Dashboard**. Reserved count, progress bar and the
-   activation stage have moved live. Show the Overlooked badge and summary
-   again.
+1. Open http://127.0.0.1:5050/ . You are on Supplier Stock Control.
+   Point at the KPIs, the demand-detected cards and "Why flagged?".
+2. Open `#discover` in a second window. Open a lot (for example
+   `LOT-001`), set units to 6, and press **Like and Reserve**. The lot
+   reaches its 6-unit target. The activation banner appears and the
+   reservation is not a payment.
+3. Go back to the supplier window. Overview, Lots and Reservations show
+   the new unit counts. The shop identity is not shown.
+4. Open `#moodboard` to see My Reservations, and `#gemid` for the Shop
+   Profile.
 
-Two browser windows count as two people, because each gets its own cookie.
-Copy the database to `instance/backup.sqlite3` before the demo if you do not
-want to reset it.
+Copy the database to `instance/backup.sqlite3` before the demo if you do
+not want to reset it.
 
 ## Phones on one network
 
-The server listens on 127.0.0.1 by default. For phones, use a laptop hotspot:
+The server listens on 127.0.0.1 by default. For phones, use a laptop
+hotspot:
 
 ```bash
 HOST=127.0.0.1 ALLOWED_HOSTS="10.0.0.5:5050,127.0.0.1:5050,localhost:5050" python app.py
 ```
 
-Replace `10.0.0.5` with the laptop's LAN IP (`ipconfig getifaddr en0` on macOS).
-Open `http://<laptop IP>:5050` on the phone.
+Replace `10.0.0.5` with the laptop's LAN IP (`ipconfig getifaddr en0` on
+macOS). Open `http://<laptop IP>:5050` on the phone.
 
 ## Privacy
 
-- Consumer copy: "No sign-up or personal details. Taste comes from swipes only."
-- Swipes, likes and reservations are anonymous; suppliers see totals only.
-- The optional photo/questionnaire step is hidden in this build, because photos
-  would go to a third-party model. The code and its tests remain.
+- No sign-up or personal details. Taste comes from likes and saves only.
+- Views, likes, saves and reservations are anonymous; suppliers see
+  aggregate totals only.
+- The old Find Stock, buyer questionnaire, photo upload and invite pages
+  were removed from the interface. The backend routes stay for
+  compatibility and backend tests.
 
 ## Verify
 
@@ -155,29 +158,23 @@ node --check app.js
 /usr/local/bin/python3.10 -m unittest test_browser -q   # needs Playwright and Chromium
 ```
 
-Checks for this build:
-
-- `HK$300` works in Find search with no USD-style error.
-- DB is reseeded: tiers read Batch validated / Batch activated / Full lot
-  cleared, not discount percentages.
-- Consumer UI contains no wholesale / discount / buy / cart terms.
-- Supplier dashboard shows three big numbers, the Overlooked badge and 1.5 s
-  polling.
-- Live photo upload returns tags and appears in a second browser window in the
-  Capsule Lab.
-- The photo step is not reachable from any visible link.
-
 ## Limits
 
-- Sample products, photos and prices. They do not show a real product for sale
-  or the real material.
-- No payment, shipping, country demand or sales forecast.
-- Reservations are free and are not sales.
-- Never say the AI predicts sales or that collections are built without rules.
-  AI explains; fixed rules decide the ranking, price and order.
+- Sample lots, photos and prices are DEMO DATA. They do not show a real
+  product for sale or the real material.
+- No checkout, payment, shipping, sales forecast or cash collected.
+  Reservations are free and are not sales.
+- No CSV upload for stock. No cost or stock-age record is kept, so those
+  fields read "Data required".
+- Enquiries and purchases are not tracked.
+- No currency other than HKD. Prices are sample figures, not quotes.
+- AI explains; fixed rules decide the ranking and the lot status.
+- Legacy `#moodboard` and `#gemid` pages keep old test hooks and names
+  in the code. The visible labels are My Reservations and Shop Profile.
 
 ## Credits
 
-- Interface and rules: this repo, plus the upstream `jewelry-recommendation-ai`
-  repo (themes, analysis schema, price-unlock idea).
+- Interface and rules: this repo, plus the upstream
+  `jewelry-recommendation-ai` repo (themes, analysis schema, price-unlock
+  idea).
 - Sample photos: Pexels, free to use under the Pexels licence.

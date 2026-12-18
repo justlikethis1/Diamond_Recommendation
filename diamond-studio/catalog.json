@@ -23,7 +23,9 @@
       "delicate"
     ],
     "texture": "smooth",
-    "expected_bestseller": false
+    "expected_bestseller": false,
+    "lot_id": "LOT-001",
+    "stock_quantity": 60
   },
   {
     "id": "design-2",
@@ -52,7 +54,9 @@
       "round"
     ],
     "texture": "organic",
-    "expected_bestseller": false
+    "expected_bestseller": false,
+    "lot_id": "LOT-002",
+    "stock_quantity": 48
   },
   {
     "id": "design-3",
@@ -81,7 +85,9 @@
       "round"
     ],
     "texture": "organic",
-    "expected_bestseller": true
+    "expected_bestseller": true,
+    "lot_id": "LOT-003",
+    "stock_quantity": 120
   },
   {
     "id": "design-4",
@@ -110,7 +116,9 @@
       "geometric"
     ],
     "texture": "geometric",
-    "expected_bestseller": true
+    "expected_bestseller": true,
+    "lot_id": "LOT-004",
+    "stock_quantity": 36
   },
   {
     "id": "design-5",
@@ -136,7 +144,9 @@
       "delicate"
     ],
     "texture": "organic",
-    "expected_bestseller": false
+    "expected_bestseller": false,
+    "lot_id": "LOT-005",
+    "stock_quantity": 84
   },
   {
     "id": "design-6",
@@ -162,7 +172,9 @@
       "delicate"
     ],
     "texture": "smooth",
-    "expected_bestseller": false
+    "expected_bestseller": false,
+    "lot_id": "LOT-006",
+    "stock_quantity": 150
   },
   {
     "id": "design-7",
@@ -188,7 +200,9 @@
       "delicate"
     ],
     "texture": "organic",
-    "expected_bestseller": false
+    "expected_bestseller": false,
+    "lot_id": "LOT-007",
+    "stock_quantity": 72
   },
   {
     "id": "design-8",
@@ -214,7 +228,9 @@
       "balanced"
     ],
     "texture": "organic",
-    "expected_bestseller": true
+    "expected_bestseller": true,
+    "lot_id": "LOT-008",
+    "stock_quantity": 90
   },
   {
     "id": "design-9",
@@ -241,6 +257,8 @@
       "statement"
     ],
     "texture": "organic",
-    "expected_bestseller": false
+    "expected_bestseller": false,
+    "lot_id": "LOT-009",
+    "stock_quantity": 42
   }
 ]

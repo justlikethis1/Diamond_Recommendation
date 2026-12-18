@@ -1,4 +1,5 @@
-const pages = ["home", "choice", "discover", "moodboard", "find", "recommendations", "terminal", "gemid", "inventory", "photos", "preferences", "lifestyle", "results"];
+const pages = ["home", "discover", "moodboard", "gemid", "recommendations", "inventory"];
+const removedPages = ["choice", "find", "terminal", "photos", "preferences", "lifestyle", "results", "market", "fair", "dip", "insights"];
 const consent = document.querySelector("#privacy-consent");
 const reservationDemoEnabled = document.body.dataset.reservations === "visible";
 const styles = { minimal: "Minimal", romantic: "Romantic", bold: "Bold", unknown: "Any style" };
@@ -7,13 +8,9 @@ const occasions = { daily: "Everyday", special: "Milestone", social: "Party", un
 const metals = { gold: "Warm gold", rose: "Rose gold", silver: "Silver", unknown: "Any metal colour" };
 const textures = { smooth: "Smooth", organic: "Organic curves", geometric: "Geometric lines", unknown: "Not enough clues" };
 let state = null;
-let mode = null;
 let selected = [];
 let index = 0;
-let recommendationEntry = "discover";
 let reportReady = false;
-let profile = null;
-let analysis = null;
 let revision = 0;
 let busy = false;
 let exposure = null;
@@ -22,18 +19,15 @@ let consentUpdateInProgress = false;
 let pendingWrites = 0;
 let mutationVersion = 0;
 let dashboardRequestVersion = 0;
-let dropTimer = null;
-let dropTimerKey = null;
 let aiGeneration = 0;
 let currentPage = "home";
-let findContext = null;
 let lastDashboard = null;
+let lastStock = null;
 let insightProductId = null;
-const pinnedMoodboard = new Set();
+let stockRequestVersion = 0;
+const aiStockTags = {};
 const aiCache = new Map();
 const aiPending = new Map();
-const photos = {};
-const deckIndex = { preferences: 0, lifestyle: 0 };
 
 function notify(message) { document.querySelector("#system-notice").textContent = message; }
 function exposureId() {
@@ -44,7 +38,16 @@ function exposureId() {
   return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 function money(value) { return `HK$${Number(value).toLocaleString("en-US", { maximumFractionDigits: 0 })}`; }
-function displayPrice(product) { return reservationDemoEnabled ? product.current_price : product.price; }
+function lotCode(product) { return product.lot_id || ("LOT-" + String(product.id).split("-").pop().toUpperCase()); }
+function unitsText(value) { return `${Number(value).toLocaleString("en-US")} unit${Number(value) === 1 ? "" : "s"}`; }
+function buyerStatus(product) {
+  if (product.quantity >= product.case_size) return ["activated", "Threshold reached"];
+  if (product.quantity > 0) return ["building", "Demand building"];
+  return ["stagnant", "Stagnant"];
+}
+function statusChip(status, label) {
+  const chip = document.createElement("span"); chip.className = `status-chip ${status}`; chip.textContent = label; return chip;
+}
 function sourceLabel() { return reservationDemoEnabled ? "Sample product / sample terms" : "Design mock-up"; }
 async function api(url, payload, timeoutMs = 12000) {
   const controller = new AbortController();
@@ -66,18 +69,14 @@ async function api(url, payload, timeoutMs = 12000) {
     if (write) { pendingWrites -= 1; mutationVersion += 1; }
   }
 }
-function features(product) {
-  return [...product.styles.map((value) => `style:${value}`), ...(product.metals || []).map((value) => `metal:${value}`),
-    `texture:${product.texture || "unknown"}`, ...product.occasions.map((value) => `occasion:${value}`)];
-}
 function featureLabel(key) {
   const [field, value] = key.split(":");
   return ({ style: styles, metal: metals, texture: textures, occasion: occasions })[field]?.[value] || value;
 }
 const identityTitles = {
-  minimal: ["THE QUIET MINIMALIST", "Light lines · Clear points · Everyday ease"],
-  romantic: ["THE SOFT ROMANTIC", "Soft shapes · Fine detail · Warm tones"],
-  bold: ["THE MODERN SCULPTOR", "Organic forms · Mixed tones · Statement silhouettes"]
+  minimal: ["MINIMAL STOCK BIAS", "Light lines · Clear points · Everyday ease"],
+  romantic: ["SOFT STOCK BIAS", "Soft shapes · Fine detail · Warm tones"],
+  bold: ["STATEMENT STOCK BIAS", "Bold forms · Mixed tones · Statement silhouettes"]
 };
 const metalSwatches = {
   gold: [["Warm gold", "#A58B64"], ["Champagne", "#D8C7AB"], ["Paper", "#FFFDF9"]],
@@ -90,9 +89,6 @@ function gemIdentityCode() {
     if (!code) { code = "GD-" + Math.random().toString(36).slice(2, 6).toUpperCase(); localStorage.setItem("gemdrop_gem_id", code); }
     return code;
   } catch { return "GD-SAMPLE"; }
-}
-function positiveEntries() {
-  return Object.entries(state.taste.weights).filter(([, weight]) => weight > 0).sort((a, b) => b[1] - a[1]);
 }
 function renderPalette(containerId, entries) {
   const box = document.querySelector(`#${containerId}`); if (!box) return;
@@ -125,35 +121,26 @@ function moodboardProducts() {
 }
 function renderMoodboard() {
   const grid = document.querySelector("#moodboard-grid"); if (!grid || !state) return;
-  const entries = positiveEntries();
-  renderPalette("moodboard-palette", entries);
-  const items = moodboardProducts().sort((a, b) => Number(pinnedMoodboard.has(b.id)) - Number(pinnedMoodboard.has(a.id)));
+  const palette = document.querySelector("#moodboard-palette"); if (palette) palette.replaceChildren();
+  const items = reservationDemoEnabled ? state.products.filter((product) => product.reserved) : [];
   document.querySelector("#moodboard-empty").hidden = items.length > 0;
-  const liked = new Set(state.moodboard?.liked || []), saved = new Set(state.moodboard?.saved || []);
   grid.replaceChildren(...items.map((product) => {
-    const tile = document.createElement("article"); tile.className = "moodboard-tile"; tile.dataset.productId = product.id;
+    const [statusKey, statusLabel] = buyerStatus(product);
+    const tile = document.createElement("article"); tile.className = "moodboard-tile lot-tile"; tile.dataset.productId = product.id;
     const image = document.createElement("img"); image.src = product.image; image.alt = product.name;
     const body = document.createElement("div"); body.className = "moodboard-tile-body";
+    const code = document.createElement("span"); code.className = "mono lot-code"; code.textContent = lotCode(product);
     const name = document.createElement("strong"); name.textContent = product.name;
-    const tags = document.createElement("small"); tags.textContent = `${styles[product.styles?.[0]] || "—"} · ${metals[product.metals?.[0]] || "—"} · ${occasions[product.occasions?.[0]] || "—"}`;
-    const badges = document.createElement("span"); badges.className = "moodboard-badges";
-    [saved.has(product.id) ? "Saved" : "", liked.has(product.id) ? "Liked" : "", product.reserved ? "Reserved" : ""].filter(Boolean).forEach((label) => {
-      const badge = document.createElement("i"); badge.textContent = label; badges.append(badge);
-    });
+    const tags = document.createElement("small"); tags.textContent = `${categories[product.category] || product.category} · ${styles[product.styles?.[0]] || "—"} · ${metals[product.metals?.[0]] || "—"}`;
+    const progress = document.createElement("small"); progress.className = "mono"; progress.textContent = `${product.quantity} / ${product.case_size} units joined · ${money(product.current_price)} per unit (sample)`;
     const actions = document.createElement("div"); actions.className = "moodboard-actions";
-    const pin = document.createElement("button"); pin.type = "button"; pin.className = "text-button";
-    pin.textContent = pinnedMoodboard.has(product.id) ? "Unpin" : "Pin";
-    pin.addEventListener("click", () => { if (pinnedMoodboard.has(product.id)) pinnedMoodboard.delete(product.id); else pinnedMoodboard.add(product.id); renderMoodboard(); });
-    actions.append(pin);
-    if (product.reserved) {
-      const cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "text-button"; cancel.textContent = "Cancel reservation";
-      cancel.addEventListener("click", async () => {
-        try { applyState(await api("/api/commerce/reserve", { product_id: product.id, active: false })); notify("Reservation cancelled."); }
-        catch (problem) { notify(problem.message); }
-      });
-      actions.append(cancel);
-    }
-    body.append(name, tags, badges, actions); tile.append(image, body); return tile;
+    const cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "text-button"; cancel.textContent = "Cancel reservation";
+    cancel.addEventListener("click", async () => {
+      try { applyState(await api("/api/commerce/reserve", { product_id: product.id, active: false })); notify("Reservation cancelled. The units are free for other shops."); }
+      catch (problem) { notify(problem.message); }
+    });
+    actions.append(statusChip(statusKey, statusLabel), cancel);
+    body.append(code, name, tags, progress, actions); tile.append(image, body); return tile;
   }));
 }
 function renderGemId() {
@@ -162,24 +149,24 @@ function renderGemId() {
     ? `${state.taste.signal_count} taste signal${state.taste.signal_count === 1 ? "" : "s"}. You pick more often: ${entries.slice(0, 6).map(([key]) => featureLabel(key)).join(", ")}. Style is not one thing.`
     : state.taste.signal_count
       ? `${state.taste.signal_count} taste signal${state.taste.signal_count === 1 ? "" : "s"} recorded, but no clear positive taste yet. Keep liking or saving other designs.`
-      : "No taste signals yet. Like or save designs in the Capsule Lab. This card updates with each choice.";
+      : "No taste signals yet. Like or save designs in Browse Lots. This card updates with each choice.";
   document.querySelector("#gemid-tags").replaceChildren(...entries.map(([key, weight]) => {
     const item = document.createElement("span"); item.textContent = `${featureLabel(key)} · ${weight}`; return item;
   }));
   const reserved = reservationDemoEnabled ? state.products.filter((product) => product.reserved) : [];
   document.querySelector("#my-reservations").replaceChildren(...reserved.map((product) => {
-    const tile = document.createElement("a"); tile.className = "reservation-tile"; tile.href = invitationUrl(product);
+    const tile = document.createElement("a"); tile.className = "reservation-tile"; tile.href = "#moodboard";
     const image = document.createElement("img"); image.src = product.image; image.alt = product.name;
-    const title = document.createElement("strong"); title.textContent = product.name;
-    const info = document.createElement("span"); info.textContent = `${product.quantity} / ${product.case_size} · ${money(product.current_price)} for now · View again ↗`;
+    const title = document.createElement("strong"); title.textContent = `${lotCode(product)} · ${product.name}`;
+    const info = document.createElement("span"); info.textContent = `${product.quantity} / ${product.case_size} units joined · ${money(product.current_price)} per unit for now · Open reservations ↗`;
     tile.append(image, title, info); return tile;
   }));
-  if (!reserved.length) document.querySelector("#my-reservations").textContent = "No demo reservations yet. Find a design you like, reserve it for free and invite friends.";
+  if (!reserved.length) document.querySelector("#my-reservations").textContent = "No demo reservations yet. Open a lot in Browse Lots and reserve units.";
   const codeBox = document.querySelector("#gemid-code"); if (codeBox) codeBox.textContent = gemIdentityCode();
   const styleEntry = entries.find(([key]) => key.startsWith("style:"));
   const styleKey = styleEntry ? styleEntry[0].split(":")[1] : null;
   const identity = identityTitles[styleKey];
-  document.querySelector("#gemid-title").textContent = identity ? identity[0] : state.taste.signal_count ? "A STYLE IN PROGRESS" : "YOUR GEM ID IS FORMING";
+  document.querySelector("#gemid-title").textContent = identity ? identity[0] : state.taste.signal_count ? "PREFERENCES IN PROGRESS" : "YOUR SHOP PROFILE IS FORMING";
   const subtitle = entries.length ? entries.slice(0, 3).map(([key]) => featureLabel(key)).join(" · ") : "Like or save a few designs to reveal your visual direction.";
   document.querySelector("#gemid-subtitle").textContent = identity ? `${identity[1]} · ${subtitle}` : subtitle;
   renderPalette("gemid-palette", entries);
@@ -188,18 +175,6 @@ function renderGemId() {
   refBox.replaceChildren(...refs.map((product) => { const image = document.createElement("img"); image.src = product.image; image.alt = product.name; return image; }));
   if (!refs.length) refBox.textContent = "Your liked and saved designs appear here.";
   updateAIViews();
-}
-function invitationUrl(product) {
-  const url = new URL("/", location.origin);
-  url.searchParams.set("item", product.id); url.hash = "home"; return url.href;
-}
-function invitedProduct() { return reservationDemoEnabled ? state?.products.find((product) => product.id === new URL(location.href).searchParams.get("item")) : null; }
-function openInvitation(product) {
-  setMode("discover"); recommendationEntry = "discover"; reportReady = true;
-  renderSelection([{ ...product, reasons: ["The same design from a friend", "Reserve the same SKU together"] }]);
-  document.querySelector("#recommendation-title").textContent = product.name;
-  document.querySelector("#recommendation-summary").textContent = "Your friend's invite is here. Free reservation. The capsule activates at the case size; no payment, no shipping.";
-  location.hash = "recommendations";
 }
 function renderDrops(container, products, interactive) {
   container.replaceChildren(...state.themes.filter((theme) => products.some((product) => product.styles[0] === theme.id)).map((theme) => {
@@ -211,17 +186,17 @@ function renderDrops(container, products, interactive) {
     members.slice(0, 3).forEach((product) => {
       const image = document.createElement("img"); image.src = product.image; image.alt = product.name; card.querySelector(".drop-collage").append(image);
     });
-    card.querySelector(".eyebrow").textContent = `${theme.subtitle} / ${members.length} designs`;
+    card.querySelector(".eyebrow").textContent = `${theme.subtitle} / ${members.length} lots`;
     card.querySelector("h2").textContent = theme.name;
     card.querySelector("p").textContent = theme.copy;
     card.querySelector("small").textContent = `Rule grouping · fixed sample tags · ${theme.audience}`;
     card.querySelector(".drop-card-bottom span").textContent = reservationDemoEnabled
-      ? `${members.reduce((sum, product) => sum + product.quantity, 0)} reservations` : `${members.length} designs`;
+      ? `${members.reduce((sum, product) => sum + product.quantity, 0)} units reserved` : `${members.length} lots`;
     if (interactive) {
-      const button = document.createElement("button"); button.className = "text-button"; button.type = "button"; button.dataset.drop = theme.id; button.textContent = "View capsule ↗";
+      const button = document.createElement("button"); button.className = "text-button"; button.type = "button"; button.dataset.drop = theme.id; button.textContent = "Open lot group ↗";
       button.addEventListener("click", () => {
-        cancelAnalysis(); profile = null; recommendationEntry = "discover"; reportReady = true;
-        renderSelection(members.map((product) => ({ ...product, reasons: [`Part of ${theme.name}`, `Main style: ${styles[theme.id]}`] })));
+        const items = members.map((product) => ({ ...product, reasons: [`Part of ${theme.name}`, `Main style: ${styles[theme.id]}`] }));
+        reportReady = true; renderSelection(items);
         document.querySelector("#recommendation-title").textContent = `${theme.name} · ${theme.subtitle}`;
         document.querySelector("#recommendation-summary").textContent = theme.copy;
         location.hash = "recommendations";
@@ -231,19 +206,85 @@ function renderDrops(container, products, interactive) {
     return card;
   }));
 }
+function stockLot(product) { return lastStock?.lots?.find((lot) => lot.id === product.id) || null; }
 function renderInventory() {
-  document.querySelector("#inventory-count").textContent = `Current stock / ${state.products.length} items`;
-  document.querySelector("#inventory-products").replaceChildren(...state.products.map((product) => {
-    const item = document.createElement("label"); item.className = "inventory-item";
-    item.innerHTML = '<input type="checkbox" checked><img><span></span><small></small>';
-    item.querySelector("input").value = product.id;
-    item.querySelector("img").src = product.image; item.querySelector("img").alt = product.name;
-    item.querySelector("span").textContent = product.name;
-    item.querySelector("small").textContent = `${styles[product.styles[0]]} · fixed tags · ${sourceLabel(product)}`;
-    item.addEventListener("click", () => { insightProductId = product.id; renderProductInsight(); });
+  const box = document.querySelector("#inventory-products"); if (!box || !state) return;
+  document.querySelector("#inventory-count").textContent = `Sample floor / ${state.products.length} lots`;
+  box.replaceChildren(...state.products.map((product) => {
+    const info = stockLot(product);
+    const [statusKey, statusLabel] = info ? [info.status, info.status_label] : buyerStatus(product);
+    const item = document.createElement("label"); item.className = "inventory-item lot-card"; item.dataset.productId = product.id;
+    item.innerHTML = '<input type="checkbox" checked><img alt=""><div class="inventory-body"><span class="mono lot-code"></span><span class="lot-name"></span><small class="lot-tags"></small><div class="lot-meta"><span class="mono lot-stock"></span><span class="mono lot-target"></span><span class="mono lot-price"></span></div><div class="case-bar"><i></i></div><div class="lot-status-row"><small class="mono lot-reserved"></small></div></div>';
+    const input = item.querySelector("input"); input.value = product.id;
+    const image = item.querySelector("img"); image.src = product.image; image.alt = product.name;
+    item.querySelector(".lot-code").textContent = lotCode(product);
+    item.querySelector(".lot-name").textContent = product.name;
+    item.querySelector(".lot-tags").textContent = `${categories[product.category] || product.category} · ${styles[product.styles?.[0]] || "—"} · ${product.metals?.map((value) => metals[value] || value).join(" / ") || "—"}`;
+    item.querySelector(".lot-stock").textContent = info && info.stock_quantity !== null ? `Stock ${info.stock_quantity} units` : "Stock Data required";
+    item.querySelector(".lot-target").textContent = `Target ${product.case_size} units`;
+    item.querySelector(".lot-price").textContent = `${money(product.price)} / unit (sample)`;
+    const units = info ? info.reserved_units : product.quantity;
+    item.querySelector(".case-bar i").style.width = `${Math.min(100, units / product.case_size * 100)}%`;
+    item.querySelector(".lot-reserved").textContent = `${units} / ${product.case_size} reserved`;
+    item.querySelector(".lot-status-row").prepend(statusChip(statusKey, statusLabel));
+    item.addEventListener("click", (event) => { if (event.target !== input) { insightProductId = product.id; renderProductInsight(); } });
     return item;
   }));
-  document.querySelector("#inventory-source").textContent = "Fixed sample data · counts start at zero";
+  document.querySelector("#inventory-source").textContent = lastStock ? "DEMO DATA · sample lots and sample prices" : "Fixed sample data · counts start at zero";
+  renderProductInsight();
+}
+function renderBrowseWall() {
+  const wall = document.querySelector("#browse-wall"); if (!wall || !state) return;
+  const category = document.querySelector("#filter-category")?.value || "all";
+  const style = document.querySelector("#filter-style")?.value || "all";
+  const maxPrice = document.querySelector("#filter-price")?.value || "all";
+  const maxSize = document.querySelector("#filter-size")?.value || "all";
+  const lots = state.products.filter((product) => {
+    const info = stockLot(product);
+    return (category === "all" || product.category === category) &&
+      (style === "all" || (product.styles || []).includes(style)) &&
+      (maxPrice === "all" || product.price <= Number(maxPrice)) &&
+      (maxSize === "all" || (info && info.stock_quantity !== null && info.stock_quantity <= Number(maxSize)));
+  });
+  document.querySelector("#browse-empty").hidden = lots.length > 0;
+  document.querySelector("#browse-count").textContent = `${lots.length} of ${state.products.length} lots`;
+  wall.replaceChildren(...lots.map((product) => {
+    const info = stockLot(product);
+    const [statusKey, statusLabel] = info ? [info.status, info.status_label] : buyerStatus(product);
+    const units = info ? info.reserved_units : product.quantity;
+    const pct = Math.min(100, Math.round(100 * units / product.case_size));
+    const card = document.createElement("article"); card.className = "lot-wall-card"; card.dataset.productId = product.id; card.dataset.status = statusKey;
+    card.innerHTML = '<div class="lot-wall-photo"><img alt=""><span class="mono lot-code"></span></div><div class="lot-wall-body"><div class="lot-wall-top"><h3 class="lot-name"></h3><span class="lot-status-slot"></span></div><small class="lot-tags"></small><div class="lot-figures"><div><span>Wholesale / unit</span><b class="mono lot-price"></b></div><div><span>Case target</span><b class="mono lot-target"></b></div><div><span>Stock held</span><b class="mono lot-stock"></b></div></div><div class="case-bar"><i></i></div><div class="lot-progress-row"><span class="mono lot-progress"></span><span class="mono lot-remaining"></span></div><button class="button button-dark lot-open" type="button">Open lot · Reserve units ↗</button></div>';
+    card.querySelector("img").src = product.image; card.querySelector("img").alt = product.name;
+    card.querySelector(".lot-code").textContent = lotCode(product);
+    card.querySelector(".lot-name").textContent = product.name;
+    card.querySelector(".lot-tags").textContent = `${categories[product.category] || product.category} · ${(product.styles || []).map((value) => styles[value] || value).join(" / ")} · ${(product.metals || []).map((value) => metals[value] || value).join(" / ")}`;
+    card.querySelector(".lot-price").textContent = money(product.price);
+    card.querySelector(".lot-target").textContent = `${product.case_size} units`;
+    card.querySelector(".lot-stock").textContent = info && info.stock_quantity !== null ? `${info.stock_quantity} units` : "Data required";
+    card.querySelector(".case-bar i").style.width = `${pct}%`;
+    card.querySelector(".lot-progress").textContent = `${units} / ${product.case_size} units reserved · ${pct}%`;
+    card.querySelector(".lot-remaining").textContent = units >= product.case_size ? "LOT ACTIVATED" : `${Math.max(0, product.case_size - units)} units to activation`;
+    card.querySelector(".lot-status-slot").replaceChildren(statusChip(statusKey, statusLabel));
+    card.querySelector(".lot-open").addEventListener("click", () => openLot(product));
+    return card;
+  }));
+}
+function triggerActivation(product) {
+  if (!product) return;
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const panel = document.querySelector(".case-panel"), meter = document.querySelector("#case-meter");
+    if (panel) { panel.classList.remove("just-activated"); void panel.offsetWidth; panel.classList.add("just-activated"); }
+    if (meter) { meter.classList.remove("just-filled"); void meter.offsetWidth; meter.classList.add("just-filled"); }
+  }
+  notify(`LOT ACTIVATED. ${product.quantity} / ${product.case_size} · CASE QUANTITY REACHED. Reservation only: no payment collected, supplier approval is the next step.`);
+}
+function openLot(product) {
+  reportReady = true;
+  renderSelection([{ ...product, reasons: ["Opened from Browse Lots", "Wholesale sample lot"] }]);
+  document.querySelector("#recommendation-title").textContent = `${lotCode(product)} · ${product.name}`;
+  document.querySelector("#recommendation-summary").textContent = `${categories[product.category] || product.category} · ${money(product.price)} per unit (sample) · ${product.case_size} units to activation. Reserve units to join the collective case.`;
+  location.hash = "recommendations";
 }
 function applyState(next) {
   if (!next || !Array.isArray(next.products) || !Array.isArray(next.themes) || !next.taste ||
@@ -251,21 +292,23 @@ function applyState(next) {
       !Number.isSafeInteger(next.taste.signal_count) || next.taste.signal_count < 0 ||
       typeof next.consent !== "boolean" || !Number.isSafeInteger(next.revision) || next.revision < 1) throw new Error("The catalogue response is not valid.");
   if (state && next.revision < state.revision) { console.warn("Discarded outdated catalogue response."); return; }
+  const oldState = state;
   const changed = state && state.revision !== next.revision;
   const revoked = state?.consent && !next.consent;
-  const keepDeck = reportReady && ["recommendations", "terminal"].includes(currentPage) && !revoked;
+  const keepDeck = reportReady && currentPage === "recommendations" && !revoked;
   if (!state || state.consent !== next.consent) consent.checked = next.consent;
   state = next;
   updateConsentControls();
   if (changed || revoked) {
     aiCache.clear(); aiGeneration += 1;
-    for (const kind of ["stock", "profile", "match"]) document.querySelector(`#ai-${kind}-status`).textContent = "";
-    if (!keepDeck) { reportReady = false; profile = null; selected = []; findContext = null; }
-    exposure = null; cancelAnalysis(); revision += 1;
-    if (revoked) clearPhotoUploads();
+    for (const kind of ["stock", "profile"]) {
+      const status = document.querySelector(`#ai-${kind}-status`); if (status) status.textContent = "";
+    }
+    if (!keepDeck) { reportReady = false; selected = []; }
+    exposure = null; revision += 1;
     if (changed) {
       document.querySelector("#inventory-output").hidden = true;
-      renderInventory(); renderDrops(document.querySelector("#discover-drops"), next.products, true);
+      renderInventory();
     }
     if (revoked && !["home", "inventory"].includes(currentPage)) location.hash = "home";
     else if (keepDeck) {
@@ -273,28 +316,13 @@ function applyState(next) {
         const fresh = next.products.find((product) => product.id === item.id);
         return fresh ? { ...fresh, reasons: item.reasons } : item;
       });
-      document.querySelectorAll("#products article").forEach((card) => {
-        const product = selected.find((item) => item.id === card.dataset.productId);
-        if (product) card.querySelector(".product-bottom strong").textContent = money(product.price);
-      });
-    }
-    else if (["recommendations", "terminal", "results"].includes(currentPage)) location.hash = mode === "find" ? "find" : "discover";
+    } else if (currentPage === "recommendations") location.hash = "discover";
   }
-  if (!changed) {
-    document.querySelectorAll("#discover-drops [data-drop-id]").forEach((card) => {
-      const count = next.products.filter((product) => product.styles[0] === card.dataset.dropId).reduce((sum, product) => sum + product.quantity, 0);
-      card.querySelector(".drop-card-bottom span").textContent = reservationDemoEnabled       ? `${count} reservations`
-        : `${next.products.filter((product) => product.styles[0] === card.dataset.dropId).length} designs`;
-    });
-  }
-  const invited = invitedProduct(), notice = document.querySelector("#invite-notice");
-  const hasInvitation = reservationDemoEnabled && new URL(location.href).searchParams.has("item");
-  notice.hidden = !hasInvitation;
-  if (hasInvitation) notice.textContent = invited
-    ? `A friend invited you to reserve “${invited.name}”: ${invited.quantity} / ${invited.case_size} now, ${money(invited.current_price)} for now. Agree below to see it.`
-    : "The design in this invite does not exist. Check the link. You can still browse the other samples.";
-  document.querySelector("#start-button").innerHTML = invited ? "See the invite <span>↗</span>" : "Start Discovering <span>↗</span>";
-  renderGemId(); renderMoodboard(); updateProductControls();
+  document.querySelector("#start-button").innerHTML = "Open Buyer Desk <span>↗</span>";
+  renderGemId(); renderMoodboard(); renderBrowseWall(); updateProductControls();
+  const activeNow = activeProduct(), before = oldState?.products.find((product) => product.id === activeNow?.id);
+  if (activeNow && before && before.quantity < activeNow.case_size && activeNow.quantity >= activeNow.case_size &&
+      currentPage === "recommendations" && activeNow.id === activeProduct()?.id) triggerActivation(activeNow);
 }
 function updateConsentControls() {
   consent.disabled = !state || consentUpdateInProgress;
@@ -303,52 +331,37 @@ function updateConsentControls() {
   withdraw.hidden = !state?.consent;
   withdraw.disabled = consentUpdateInProgress;
 }
-function setMode(nextMode) {
-  findContext = null;
-  mode = nextMode; profile = null; reportReady = false; selected = []; exposure = null; cancelAnalysis(); revision += 1;
-  deckIndex.preferences = 0; deckIndex.lifestyle = 0;
-}
 function showPage() {
   if (!state) return;
-  if (!location.hash || location.hash === "#") { location.replace(location.pathname.replace(/\/+$/, "").endsWith("/supplier") ? "#inventory" : "#home"); return; }
+  if (!location.hash || location.hash === "#") { location.replace("#inventory"); return; }
   let page = location.hash.slice(1);
-  // The photo step is out of the demo path. Old links go back to the current view.
-  if (page === "photos") { location.replace(state.consent ? (mode === "find" ? "#find" : mode === "discover" ? "#discover" : "#choice") : "#inventory"); return; }
-  if (["market", "fair", "dip"].includes(page)) { location.replace(mode === "find" && reportReady ? "#terminal" : "#choice"); return; }
-  if (page === "insights") { location.replace("#results"); return; }
+  if (removedPages.includes(page)) { location.replace(state.consent ? "#discover" : "#home"); return; }
   if (!pages.includes(page)) { location.replace("#home"); return; }
   if (!["home", "inventory"].includes(page) && !state.consent) {
-    notify(page === "discover" ? "Tick the consent box on the home page, then press Start Discovering." : "Tick the consent box on the home page first to open this page.");
+    notify("Tick the consent box on the home page first to open this page.");
     location.replace("#home");
     return;
   }
-  if (!["home", "inventory", "choice", "moodboard", "gemid"].includes(page) && !mode) { location.replace("#choice"); return; }
-  if (["find", "discover"].includes(page) && page !== mode) setMode(page);
-  if (page === "results" && !profile) { location.replace("#lifestyle"); return; }
-  if (["recommendations", "terminal"].includes(page) && !reportReady) { location.replace(profile ? "#results" : mode === "find" ? "#find" : "#discover"); return; }
-  if (page === "recommendations" && mode === "find") { location.replace("#terminal"); return; }
-  if (page === "terminal" && mode !== "find") { location.replace("#recommendations"); return; }
+  if (page === "recommendations" && !reportReady) { location.replace("#discover"); return; }
   if (currentPage !== page) exposure = null;
-  if (page === "photos") findContext = null;
   currentPage = page;
-  hideDeckEnd();
   document.querySelectorAll("[data-page]").forEach((section) => { section.hidden = section.dataset.page !== page; });
-  document.body.dataset.mode = ["home", "choice", "inventory"].includes(page) ? "" : mode;
-  document.querySelector("#switch-mode").hidden = !mode || ["home", "choice", "inventory"].includes(page);
-  document.querySelector("#gemid-back").href = mode === "find" ? "#find" : "#discover";
-  document.querySelector("#photos-back").href = mode === "find" ? "#find" : "#discover";
-  document.querySelector("#recommendations-back").href = recommendationEntry === "results" ? "#results" : "#discover";
-  document.querySelector("#terminal-back").href = recommendationEntry === "results" ? "#results" : "#find";
-  document.querySelector("#results-next").href = mode === "find" ? "#terminal" : "#recommendations";
+  document.body.dataset.mode = ["discover", "recommendations"].includes(page) ? "discover" : "";
+  document.querySelectorAll(".main-nav a").forEach((link) => link.classList.toggle("is-current", link.getAttribute("href") === `#${page}`));
+  document.querySelector("#gemid-back").href = "#discover";
+  document.querySelector("#recommendations-back").href = "#discover";
   const display = document.querySelector("#product-display");
-  display.hidden = !["recommendations", "terminal"].includes(page);
-  document.querySelector(mode === "find" ? "#terminal-product-slot" : "#recommendation-product-slot").append(display);
-  updateDeck("preferences"); updateDeck("lifestyle"); updateProductControls(); updateAnalysisStatus(); updateAIViews();
-  if (page === "inventory") refreshDashboard();
+  display.hidden = page !== "recommendations";
+  if (page === "recommendations") document.querySelector("#recommendation-product-slot").append(display);
+  updateProductControls(); updateAIViews();
+  if (page === "inventory") {
+    refreshDashboard();
+    document.querySelectorAll("[data-studio-nav]").forEach((item) => item.classList.toggle("is-active", item.dataset.studioNav === "overview"));
+  }
   const heading = document.querySelector(`[data-page="${page}"] h1`);
   if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
-  window.scrollTo(0, 0);
-      document.title = `${{     home: "Discover jewellery that feels like you", choice: "Choose intent", discover: "Discover", moodboard: "Moodboard", find: "Find",     inventory: "Supplier Studio", gemid: "GEM ID", terminal: "Matched designs", recommendations: "Designs for you", photos: "Optional photos", preferences: "Jewellery taste", lifestyle: "Your life", results: "Match report" }[page]} | GEMDROP`;
+  window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  document.title = `${{ home: "Buyer desk", discover: "Browse Lots", moodboard: "My Reservations", inventory: "Stock Control", gemid: "Shop Profile", recommendations: "Lot detail" }[page]} | GEMDROP`;
 }
 const exposureObserver = new IntersectionObserver((entries) => {
   if (entries.some((entry) => entry.isIntersecting && entry.target.dataset.stackPosition === "0")) ensureShown();
@@ -356,7 +369,7 @@ const exposureObserver = new IntersectionObserver((entries) => {
 function activeProduct() { return state?.products.find((product) => product.id === selected[index]?.id); }
 async function ensureShown() {
   const product = activeProduct();
-  if (!product || !["recommendations", "terminal"].includes(currentPage)) return false;
+  if (!product || currentPage !== "recommendations") return false;
   if (exposure?.productId === product.id) return exposure.promise;
   const task = { productId: product.id, id: exposureId(), promise: null, decision: null, saved: false };
   exposure = task;
@@ -370,28 +383,15 @@ async function ensureShown() {
 }
 function isCurrentExposure(task) {
   return task && exposure === task && activeProduct()?.id === task.productId &&
-    ["recommendations", "terminal"].includes(currentPage) && state?.consent && !consentUpdateInProgress;
-}
-function showDeckEnd() {
-  const panel = document.querySelector("#deck-end");
-  if (!panel || mode !== "discover" || currentPage !== "recommendations") return;
-  panel.hidden = false;
-  document.querySelector("#deck-end-browse").focus({ preventScroll: true });
-}
-function hideDeckEnd() {
-  const panel = document.querySelector("#deck-end");
-  if (panel && !panel.hidden) panel.hidden = true;
+    currentPage === "recommendations" && state?.consent && !consentUpdateInProgress;
 }
 function updateProductControls() {
   const cards = [...document.querySelectorAll("#products article")];
   cards.forEach((card, position) => {
     const stack = (position - index + cards.length) % cards.length;
-    card.dataset.stackPosition = stack; card.hidden = mode !== "discover" && stack !== 0;
+    card.dataset.stackPosition = stack; card.hidden = stack !== 0;
     card.setAttribute("aria-hidden", stack === 0 ? "false" : "true");
   });
-  document.querySelector("#product-status").textContent = `${cards.length ? index + 1 : 0} / ${cards.length}`;
-  document.querySelector("#product-prev").disabled = busy || !cards.length || index === 0;
-  document.querySelector("#product-next").disabled = busy || !cards.length || index === cards.length - 1;
   const product = activeProduct();
   document.querySelectorAll("[data-interest]").forEach((button) => {
     button.disabled = busy || !product || !state?.consent ||
@@ -400,9 +400,37 @@ function updateProductControls() {
   const reserve = document.querySelector("#reserve-product");
   reserve.disabled = !reservationDemoEnabled || busy || !product || (product.expired && !product.reserved);
   reserve.textContent = product?.reserved ? "Cancel reservation" : "Like and Reserve";
-  document.querySelector("#invite-friends").disabled = !reservationDemoEnabled || !product || busy;
+  const qty = document.querySelector("#reserve-quantity");
+  if (qty) {
+    if (product && qty.dataset.productId !== product.id) { qty.value = "1"; qty.dataset.productId = product.id; }
+    qty.disabled = !reservationDemoEnabled || busy || !product || Boolean(product?.reserved);
+    qty.max = String(product ? product.case_size : 1);
+  }
+  const activated = Boolean(product && product.quantity >= product.case_size);
   document.querySelector("#reservation-progress").textContent = product
-    ? `${product.quantity} / ${product.case_size} reservations · ${product.quantity >= product.case_size ? "Threshold met" : "Threshold not met"} · ${sourceLabel(product)}` : "No design to reserve";
+    ? `${product.quantity} / ${product.case_size} units reserved · ${activated ? "LOT ACTIVATED · CASE QUANTITY REACHED" : "Threshold not met"} · ${sourceLabel(product)}` : "No lot to reserve";
+  const pct = product ? Math.min(100, Math.round(100 * product.quantity / product.case_size)) : 0;
+  const meter = document.querySelector("#case-meter");
+  if (meter) {
+    meter.setAttribute("aria-valuenow", String(pct));
+    meter.classList.toggle("is-activated", activated);
+    document.querySelector("#case-meter-fill").style.width = `${pct}%`;
+    document.querySelector("#case-meter-value").textContent = product ? `${product.quantity} / ${product.case_size} units · ${pct}%` : "0 / 0";
+    document.querySelector("#case-remaining").textContent = !product ? "" : activated ? "ALL UNITS FILLED · supplier approval is the next step" : `Remaining to activation: ${Math.max(0, product.case_size - product.quantity)} units`;
+    const chip = document.querySelector("#case-status-chip");
+    if (chip && product) { const [statusKey, statusLabel] = buyerStatus(product); chip.className = `status-chip ${statusKey}`; chip.textContent = statusLabel; }
+  }
+  const banner = document.querySelector("#activation-banner");
+  if (banner) {
+    banner.hidden = !activated;
+    if (activated && product) {
+      banner.innerHTML = "";
+      const title = document.createElement("strong"); title.textContent = "LOT ACTIVATED.";
+      const score = document.createElement("span"); score.className = "mono"; score.textContent = `${product.quantity} / ${product.case_size} · CASE QUANTITY REACHED.`;
+      const note = document.createElement("small"); note.textContent = "This is a reservation threshold, not a payment. No money is collected. No goods have shipped. The supplier must approve the lot before any sale.";
+      banner.append(title, score, note);
+    }
+  }
   const tiersBox = document.querySelector("#price-tiers");
   if (!product) { tiersBox.replaceChildren(); }
   else {
@@ -416,7 +444,7 @@ function updateProductControls() {
       ? `Current Stage: ${tiers[tiers.length - 1]?.label || "Full lot cleared"} · all ${product.case_size} reserved`
       : `Current Stage: ${next.label} · ${needed} reservation${needed === 1 ? "" : "s"} needed`;
     const barLabel = document.createElement("span"); barLabel.className = "capsule-bar-label";
-    barLabel.textContent = "Reservations to activate batch";
+    barLabel.textContent = "Units reserved toward activation";
     const track = document.createElement("div"); track.className = "capsule-bar";
     const fill = document.createElement("i");
     fill.style.width = `${Math.min(100, next ? product.quantity / next.quantity * 100 : 100)}%`;
@@ -426,19 +454,26 @@ function updateProductControls() {
     stage.append(title, barLabel, track, ladder);
     tiersBox.replaceChildren(stage);
   }
-  // No countdown and no deadline clock in the demo path.
   const deadlineLine = document.querySelector("#supplier-deadline");
   deadlineLine.textContent = ""; deadlineLine.hidden = true;
   const windowBox = document.querySelector("#drop-window");
   windowBox.hidden = true; windowBox.textContent = "";
   if (product) {
-    const card = cards[index]; card.querySelector(".product-bottom strong").textContent = money(product.price);
+    if (cards[index]) {
+      const card = cards[index];
+      const price = card.querySelector(".product-bottom strong"); if (price) price.textContent = money(product.price);
+      const [cardStatus, cardStatusLabel] = buyerStatus(product);
+      card.dataset.status = cardStatus;
+      const cardReserved = card.querySelector(".lot-reserved"); if (cardReserved) cardReserved.textContent = `${product.quantity} / ${product.case_size}`;
+      const cardStatusEl = card.querySelector(".lot-status"); if (cardStatusEl) cardStatusEl.textContent = cardStatusLabel;
+      const cardBar = card.querySelector(".case-bar i"); if (cardBar) cardBar.style.width = `${Math.min(100, Math.round(100 * product.quantity / product.case_size))}%`;
+    }
     document.querySelector("#catalog-source").textContent = reservationDemoEnabled
-      ? `${sourceLabel(product)}. The capsule price is a demo sample; a reservation is free and is not a paid order. No payment, no locked price, no shipping.`
+      ? `${sourceLabel(product)}. The wholesale price is a demo sample; a reservation is free and is not a paid order. No payment, no locked price, no shipping.`
       : "Images are licensed stock. Products and HKD prices are demo samples. They do not show a real sale or the real material.";
   }
   exposureObserver.disconnect();
-  if (cards[index] && ["recommendations", "terminal"].includes(currentPage)) exposureObserver.observe(cards[index]);
+  if (cards[index] && currentPage === "recommendations") exposureObserver.observe(cards[index]);
 }
 function renderSelection(items) {
   selected = items; index = 0; exposure = null;
@@ -447,38 +482,30 @@ function renderSelection(items) {
   document.querySelector("#reservation-feedback").textContent = "Free reservations can be cancelled; one per anonymous browser per design. Interest signals and reservations are recorded separately.";
   document.querySelector("#products").replaceChildren(...items.map((product) => {
     const card = document.createElement("article"); card.dataset.productId = product.id; card.dataset.category = product.category; card.dataset.price = product.price;
-    card.innerHTML = '<div class="product-image" role="img"><span class="product-badge"></span><span class="swipe-stamp stamp-like">LIKE</span><span class="swipe-stamp stamp-pass">SKIP</span></div><div class="product-info"><span class="product-type"></span><h3></h3><span class="product-grouped"></span><div class="product-description"><span class="product-detail-label">Design look</span><p class="design-description"></p><span class="product-detail-label">Styling direction</span><p class="design-audience"></p><span class="product-reason"></span></div><div class="product-bottom"><strong></strong><span>Capsule price</span></div></div>';
+    const info = stockLot(product);
+    const units = info ? info.reserved_units : product.quantity;
+    card.innerHTML = '<div class="product-image" role="img"><span class="product-badge mono"></span></div><div class="product-info"><span class="product-type mono"></span><h3></h3><span class="product-grouped"></span><div class="lot-evidence"><div><span>Stock held</span><b class="mono lot-stock"></b></div><div><span>Case target</span><b class="mono lot-target"></b></div><div><span>Reserved now</span><b class="mono lot-reserved"></b></div><div><span>Status</span><b class="mono lot-status"></b></div></div><div class="case-bar"><i></i></div><div class="product-description"><span class="product-detail-label">Lot look</span><p class="design-description"></p><span class="product-detail-label">Buyer note</span><p class="design-audience"></p><span class="product-reason"></span></div><div class="product-bottom"><strong></strong><span>Wholesale / unit (sample)</span></div></div>';
     card.querySelector(".product-image").style.backgroundImage = `url("${product.image}")`; card.querySelector(".product-image").setAttribute("aria-label", product.name);
-    card.querySelector(".product-badge").textContent = "CAPSULE";
-    card.querySelector(".product-type").textContent = product.english; card.querySelector("h3").textContent = product.name;
-    card.querySelector(".product-grouped").textContent = `AI Grouped by: ${styles[product.styles?.[0]] || "Any style"} · ${metals[product.metals?.[0]] || "Any metal"} · ${occasions[product.occasions?.[0]] || "Any occasion"}`;
+    card.querySelector(".product-badge").textContent = lotCode(product);
+    card.querySelector(".product-type").textContent = `${product.english || product.name} · SAMPLE LOT`;
+    card.querySelector("h3").textContent = product.name;
+    card.querySelector(".product-grouped").textContent = `Lot tags: ${styles[product.styles?.[0]] || "Any style"} · ${metals[product.metals?.[0]] || "Any metal"} · ${occasions[product.occasions?.[0]] || "Any occasion"}`;
+    card.querySelector(".lot-stock").textContent = info && info.stock_quantity !== null ? `${info.stock_quantity} units` : (product.stock_quantity != null ? `${product.stock_quantity} units` : "Data required");
+    card.querySelector(".lot-target").textContent = `${product.case_size} units`;
+    card.querySelector(".lot-reserved").textContent = `${units} / ${product.case_size}`;
+    const [statusKey] = info ? [info.status] : buyerStatus(product);
+    card.querySelector(".lot-status").textContent = info ? info.status_label : buyerStatus(product)[1];
+    card.querySelector(".case-bar i").style.width = `${Math.min(100, 100 * units / product.case_size)}%`;
     card.querySelector(".design-description").textContent = product.description; card.querySelector(".design-audience").textContent = product.audience;
     card.querySelector(".product-reason").textContent = `Match reason: ${product.reasons.join(", ")}`;
     card.querySelector(".product-bottom strong").textContent = money(product.price);
-    card.querySelector(".product-bottom span").textContent = "Capsule price";
+    card.querySelector(".product-bottom span").textContent = "Wholesale / unit (sample)";
+    card.dataset.status = statusKey;
     return card;
   }));
   updateProductControls();
 }
-function updateSelectionReasons(items) {
-  selected = items;
-  document.querySelectorAll("#products article").forEach((card) => {
-    const product = items.find((item) => item.id === card.dataset.productId);
-    if (product) card.querySelector(".product-reason").textContent = `Match reason: ${product.reasons.join(", ")}`;
-  });
-}
-function moveProduct(direction, dragX = 0) {
-  const next = Math.max(0, Math.min(selected.length - 1, index + direction));
-  if (next === index) return;
-  const old = document.querySelector('#products article[data-stack-position="0"]');
-  index = next; exposure = null; updateProductControls();
-  const card = document.querySelector('#products article[data-stack-position="0"]');
-  if (mode === "discover" && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    card.animate([{ transform: `translateX(${dragX || direction * 24}px) scale(.97)`, opacity: .6 }, { transform: "none", opacity: 1 }], { duration: 300, easing: "ease-out" });
-  }
-  if (old) { old.style.removeProperty("--drag-x"); old.style.removeProperty("--drag-rotation"); old.classList.remove("is-dragging", "is-liking", "is-passing"); }
-}
-async function interest(kind, advance = true, dragX = 0) {
+async function interest(kind) {
   if (busy) return;
   const product = activeProduct(); if (!product) return;
   const shown = ensureShown(), task = exposure;
@@ -493,146 +520,11 @@ async function interest(kind, advance = true, dragX = 0) {
     if (kind === "saved") task.saved = true; else task.decision = kind;
     state.taste = result.taste; renderGemId();
     notify(kind === "saved" ? "Saved. Your design taste is updated." : kind === "right" ? "Liked. Taste stats are updated." : "Skipped. Taste stats are updated.");
-    if (advance && activeProduct()?.id === product.id && exposure === task) {
-      const lastCard = index === selected.length - 1;
-      moveProduct(1, dragX);
-      if (lastCard) showDeckEnd();
-    }
   } catch (problem) {
     if (isCurrentExposure(task)) notify(problem.message);
     else console.warn("Discarded interest error after leaving the card:", problem.message);
   }
   finally { busy = false; updateProductControls(); }
-}
-function rank(answers, vision = null) {
-  const style = answers.style !== "unknown" ? answers.style : answers.outfit || "unknown";
-  const budgetLimit = { low: 150, mid: 300, high: 500 }[answers.budget];
-  return state.products.filter((product) => (answers.category === "unknown" || product.category === answers.category) &&
-    (answers.maxBudget === undefined || product.price <= answers.maxBudget) &&
-    (budgetLimit === undefined || product.price <= budgetLimit))
-    .map((product, order) => {
-      let score = 0; const reasons = [];
-      if (answers.category !== "unknown") reasons.push(`Chosen type: ${categories[answers.category]}`);
-      if (answers.maxBudget !== undefined || answers.budget && answers.budget !== "unknown") reasons.push("Sample price fits the budget");
-      if (product.styles.includes(style) && style !== "unknown") { score += 3; reasons.push(`Matches ${styles[style]} taste`); }
-      if (product.occasions.includes(answers.occasion) && answers.occasion !== "unknown") { score += 2; reasons.push(`Fits ${occasions[answers.occasion]}`); }
-      if (product.metals.includes(answers.metal) && answers.metal !== "unknown") { score += 4; reasons.push(`Matches ${metals[answers.metal]}`); }
-      const productFeatures = features(product);
-      const preferences = productFeatures.filter((key) => state.taste.weights[key] > 0);
-      score += productFeatures.reduce((sum, key) => sum + Math.max(-1, Math.min(1, state.taste.weights[key] || 0)), 0) / productFeatures.length / 4;
-      if (preferences.length) reasons.push(`You often pick ${preferences.slice(0, 3).map(featureLabel).join(", ")}`);
-      if (vision) {
-        if (vision.style !== "unknown" && product.styles.includes(vision.style)) { score += 1 / 12; reasons.push("Matches the confirmed photo style clue"); }
-        if (vision.design_scale !== "unknown" && product.scales.includes(vision.design_scale)) { score += 1 / 12; reasons.push("Matches the confirmed styling scale"); }
-        if (vision.ring_shape !== "unknown" && product.shapes?.includes(vision.ring_shape)) { score += 1 / 12; reasons.push("Matches the confirmed ring outline clue"); }
-      }
-      if (!reasons.length) reasons.push("Free browse of current stock");
-      return { ...product, score, order, reasons };
-    }).sort((a, b) => b.score - a.score || a.order - b.order);
-}
-function parseFind() {
-  const answers = { ...Object.fromEntries(new FormData(document.querySelector("#find-form"))), metal: "unknown", outfit: "unknown" };
-  const query = document.querySelector("#find-query").value.trim().replace(/HK\s*\$|HKD|港币|港元/gi, "$");
-  if (/人民币|欧元|英镑|日元|[¥￥€£₹]|(?<!美)元|\b(?:cny|rmb|eur|gbp|jpy)\b/i.test(query)) throw new Error("Stock prices are in HKD only. We do not convert other currencies.");
-  const budgetQuery = query.replace(/\d{1,3}(?:,\d{3})+(?!\d)/g, (number) => number.replaceAll(",", ""));
-  const matches = [...budgetQuery.matchAll(/(?:预算|上限|budget)\s*[:：]?\s*(?:USD\s*|\$\s*)?([+-]?\d+(?:\.\d+)?)(?![a-z+-]|\d|[.,]\d|\s*[万千])/gi),
-    ...budgetQuery.matchAll(/(?:\$|\bUSD)\s*([+-]?\d+(?:\.\d+)?)(?![a-z+-]|\d|[.,]\d|\s*[万千])/gi),
-    ...budgetQuery.matchAll(/(?<![\d.,a-z+-])([+-]?\d+(?:\.\d+)?)(?![a-z+-]|\d|[.,]\d)\s*(?:美元|\bUSD\b|\$)/gi)];
-  const budgets = new Set(matches.map((match) => Number(match[1])));
-  if (budgets.size > 1) throw new Error("More than one budget found. Keep one cap.");
-  if (!budgets.size && /预算|上限|budget|\$|美元|\busd|hkd/i.test(query)) throw new Error("Cannot read the budget. Use “budget 300” or the fields below.");
-  answers.maxBudget = budgets.size ? [...budgets][0] : Number(answers.maxBudget);
-  if (!Number.isSafeInteger(answers.maxBudget) || answers.maxBudget < 1 || answers.maxBudget > 1000000) throw new Error("Budget must be a whole number from 1 to 1,000,000 HKD.");
-  for (const [field, patterns] of [
-    ["category", [["ring", /戒指|钻戒|\brings?\b/i], ["necklace", /项链|吊坠|necklace/i], ["earrings", /耳饰|耳环|耳钉|earrings?/i], ["bracelet", /手链|手镯|bracelets?/i]]],
-    ["style", [["minimal", /简约|极简|minimal/i], ["romantic", /浪漫|温柔|romantic/i], ["bold", /个性|醒目|\bbold\b/i]]],
-    ["occasion", [["special", /生日|纪念|求婚|婚礼|birthday|anniversary/i], ["daily", /日常|通勤|daily/i], ["social", /聚会|出游|party/i]]]
-  ]) {
-    const found = patterns.filter(([, expression]) => expression.test(query));
-    if (found.length > 1) throw new Error(`More than one ${{ category: "type", style: "style", occasion: "occasion" }[field]} found. Keep one or use the fields.`);
-    if (found.length) answers[field] = found[0][0];
-  }
-  return answers;
-}
-function renderDropWindow(product) {
-  const box = document.querySelector("#drop-window");
-  if (!box) return;
-  const info = product?.drop_window;
-  const stop = () => { if (dropTimer) clearInterval(dropTimer); dropTimer = null; dropTimerKey = null; };
-  const deadline = document.querySelector("#supplier-deadline");
-  if (!info) { stop(); box.hidden = true; box.textContent = ""; if (deadline && !product?.deadline) deadline.hidden = false; return; }
-  box.hidden = false;
-  // One countdown only. The empty supplier-deadline line would read as a contradiction.
-  if (deadline) deadline.hidden = true;
-  const paint = () => {
-    const left = new Date(info.closes_at).getTime() - Date.now();
-    if (!(left > 0)) {
-      stop();
-      box.textContent = "This timed drop has closed. The price goes back to the normal tier.";
-      return;
-    }
-    const hours = Math.floor(left / 3600000), minutes = Math.floor(left / 60000) % 60, seconds = Math.floor(left / 1000) % 60;
-    const clock = hours ? `${hours} h ${String(minutes).padStart(2, "0")} m` : `${minutes} m ${String(seconds).padStart(2, "0")} s`;
-    box.textContent = `Timed drop: ${money(info.price)} when ${info.tier_quantity} or more people reserve. Closes in ${clock}. After that the price goes back up.`;
-  };
-  paint();
-  const key = `${product.id}|${info.closes_at}`;
-  if (dropTimerKey !== key) {
-    if (dropTimer) clearInterval(dropTimer);
-    dropTimerKey = key; dropTimer = setInterval(paint, 1000);
-  }
-}
-function renderDropTiming(products) {
-  const body = document.querySelector("#drop-timing-rows");
-  if (!body) return;
-  body.replaceChildren(...products.map((item) => {
-    const row = document.createElement("tr");
-    const name = document.createElement("td"); name.textContent = item.name;
-    const signal = document.createElement("td"); const badge = document.createElement("span");
-    badge.className = `drop-signal ${item.decision}`;
-    badge.textContent = item.decision === "drop" ? "Drop now" : item.decision === "full" ? "Case full" : "Wait";
-    signal.append(badge);
-    const why = document.createElement("td"); why.textContent = item.reason;
-    const windowCell = document.createElement("td");
-    if (item.window) {
-      const note = document.createElement("span"); note.className = "drop-window-note";
-      const hours = Math.max(1, Math.ceil((new Date(item.window.closes_at).getTime() - Date.now()) / 3600000));
-      note.textContent = `${money(item.window.price)} · ${hours} h left${item.window.manual ? " · opened by hand" : " · rule said drop"}`;
-      const close = document.createElement("button"); close.type = "button"; close.className = "text-button";
-      close.textContent = "Close now";
-      close.addEventListener("click", () => changeDropWindow(item.id, "close", close));
-      windowCell.append(note, close);
-    } else {
-      const open = document.createElement("button"); open.type = "button"; open.className = "text-button";
-      open.textContent = item.can_open ? "Open 24 h drop" : "No lower tier";
-      open.disabled = !item.can_open;
-      open.addEventListener("click", () => changeDropWindow(item.id, "open", open));
-      windowCell.append(open);
-    }
-    row.append(name, signal, why, windowCell); return row;
-  }));
-}
-async function changeDropWindow(productId, action, button) {
-  const note = document.querySelector("#drop-timing-error");
-  button.disabled = true; note.textContent = "";
-  try {
-    const result = await api("/api/commerce/drops", { product_id: productId, action });
-    renderDropTiming(result.products);
-    if (currentPage === "inventory") refreshDashboard();
-    notify(action === "open"
-      ? "The timed drop is open. Customers see the lower price and a real countdown."
-      : "The timed drop is closed. The price is back to the normal tier.");
-  } catch (problem) { note.textContent = problem.message; }
-  finally { button.disabled = false; }
-}
-async function refreshDropTiming() {
-  const body = document.querySelector("#drop-timing-rows"), note = document.querySelector("#drop-timing-error");
-  if (!body) return;
-  try {
-    const result = await api("/api/commerce/drops");
-    renderDropTiming(result.products);
-    note.textContent = "";
-  } catch (problem) { note.textContent = problem.message; }
 }
 const tagLabels = { style: styles, metal: metals, occasion: occasions };
 function median(values) {
@@ -653,20 +545,56 @@ function renderProductInsight() {
   const product = state.products.find((item) => item.id === insightProductId) || state.products[0];
   if (!product) return;
   const metric = lastDashboard?.products.find((item) => item.id === product.id);
+  const info = stockLot(product);
   const medianSaves = median((lastDashboard?.products || []).map((item) => item.saved));
   box.replaceChildren();
   const image = document.createElement("img"); image.src = product.image; image.alt = product.name; image.className = "insight-image";
-  const eyebrow = document.createElement("span"); eyebrow.className = "eyebrow"; eyebrow.textContent = "PRODUCT DEMAND INSIGHT";
-  const title = document.createElement("h2"); title.textContent = product.name;
+  const eyebrow = document.createElement("span"); eyebrow.className = "eyebrow"; eyebrow.textContent = "LOT INTELLIGENCE / SUPPLIER DETAIL";
+  const title = document.createElement("h2"); title.textContent = `${lotCode(product)} · ${product.name}`;
   const attrs = document.createElement("p"); attrs.className = "insight-attrs"; attrs.textContent = `${categories[product.category] || product.category} · ${styles[product.styles?.[0]] || "—"} · ${metals[product.metals?.[0]] || "—"} · ${occasions[product.occasions?.[0]] || "—"} · ${textures[product.texture] || "—"}`;
-  const price = document.createElement("p"); price.className = "catalog-note"; price.textContent = `Sample price ${money(product.price)} · case size ${product.case_size} · stage ${metric?.stage || "Threshold not met"}`;
+  const head = document.createElement("div"); head.className = "insight-head"; head.append(image, eyebrow, title, attrs);
+  const units = metric ? metric.reserved : product.quantity;
+  const [statusKey, statusLabel] = info ? [info.status, info.status_label] : buyerStatus(product);
   const list = document.createElement("dl"); list.className = "insight-metrics";
-  [["Exposures", metric ? metric.shown : "—"], ["Likes", metric ? metric.right : "—"], ["Saves", metric ? metric.saved : "—"],
-    ["Want rate", metric?.want_rate == null ? "—" : `${(metric.want_rate * 100).toFixed(1)}%`], ["Reservations", metric ? `${metric.reserved} / ${metric.case_size}` : "—"]].forEach(([label, value]) => {
+  [["Wholesale / unit (sample)", money(product.price)], ["Stock quantity", info && info.stock_quantity !== null ? `${info.stock_quantity} units` : "Data required"],
+    ["Stock age", info && info.stock_age_days !== null && info.stock_age_days !== undefined ? `${info.stock_age_days} days` : "Data required"],
+    ["Activation target", `${product.case_size} units`], ["Reserved now", `${units} / ${product.case_size} units`],
+    ["Shops reserving", info ? info.shops : "—"], ["Stage", info ? info.stage : (metric?.stage || "Threshold not met")],
+    ["Views / likes / saves", metric ? `${metric.shown} / ${metric.right} / ${metric.saved}` : "—"],
+    ["Want rate", metric?.want_rate == null ? "—" : `${(metric.want_rate * 100).toFixed(1)}%`],
+    ["Sample reservation value", info ? `${money(info.sample_reservation_value)} (sample price, not cash received)` : "—"]].forEach(([label, value]) => {
     const wrap = document.createElement("div"); const dt = document.createElement("dt"); dt.textContent = label; const dd = document.createElement("dd"); dd.textContent = value; wrap.append(dt, dd); list.append(wrap);
   });
-  const reading = document.createElement("p"); reading.className = "insight-reading"; reading.textContent = insightText(metric, medianSaves);
-  box.append(image, eyebrow, title, attrs, price, list, reading);
+  const statusLine = document.createElement("div"); statusLine.className = "insight-status"; statusLine.append(statusChip(statusKey, statusLabel));
+  const bar = document.createElement("div"); bar.className = "case-bar"; const fill = document.createElement("i"); fill.style.width = `${Math.min(100, 100 * units / product.case_size)}%`; bar.append(fill); statusLine.append(bar);
+  const reading = document.createElement("p"); reading.className = "insight-reading"; reading.textContent = (info?.why_flagged || "") + " " + insightText(metric, medianSaves);
+  box.append(head, statusLine, list, reading);
+  const history = info?.history || [];
+  const historyTitle = document.createElement("span"); historyTitle.className = "eyebrow"; historyTitle.textContent = "INTEREST OVER TIME · RECORDED EVENTS BY DAY";
+  box.append(historyTitle);
+  if (history.length) {
+    const chart = document.createElement("div"); chart.className = "history-bars";
+    const max = Math.max(1, ...history.map((day) => day.shown + day.right + day.saved + day.reserved));
+    history.slice(-12).forEach((day) => {
+      const col = document.createElement("div"); col.className = "history-col"; col.title = `${day.date}: ${day.shown} views, ${day.right} likes, ${day.saved} saves, ${day.reserved} reserved, ${day.cancelled} cancelled`;
+      const barWrap = document.createElement("span"); barWrap.className = "history-bar";
+      [["reserved", "seg-reserved"], ["saved", "seg-saved"], ["right", "seg-right"], ["shown", "seg-shown"]].forEach(([key, cls]) => {
+        if (!day[key]) return;
+        const seg = document.createElement("i"); seg.className = cls; seg.style.height = `${Math.max(6, 100 * day[key] / max)}%`; barWrap.append(seg);
+      });
+      const label = document.createElement("small"); label.className = "mono"; label.textContent = day.date.slice(5);
+      col.append(barWrap, label); chart.append(col);
+    });
+    box.append(chart);
+  } else {
+    const none = document.createElement("p"); none.className = "catalog-note"; none.textContent = "No recorded events on this lot yet. Open it in Browse Lots and view, like, save or reserve to start the sample."; box.append(none);
+  }
+  const aiItem = aiStockTags[product.id];
+  if (aiItem) {
+    const ai = document.createElement("p"); ai.className = "catalog-note";
+    ai.textContent = `AI image tags (optional model): ${styles[aiItem.style]} · ${metals[aiItem.metal]} · ${textures[aiItem.texture]} · ${occasions[aiItem.occasion]} — ${aiItem.summary}`;
+    box.append(ai);
+  }
 }
 function renderAudience(result) {
   const box = document.querySelector("#audience-insights"); if (!box || !state) return;
@@ -698,19 +626,136 @@ function renderAudience(result) {
   }));
 }
 function renderDemandSignals(result) {
-  const box = document.querySelector("#demand-signals"); if (!box || !state) return;
+  const box = document.querySelector("#demand-signals"); if (!box || !state || !result) return;
   const medianSaves = median(result.products.map((item) => item.saved));
   box.replaceChildren(...result.products.map((metric) => {
     const product = state.products.find((item) => item.id === metric.id);
-    const card = document.createElement("article"); card.className = "signal-card";
-    const title = document.createElement("strong"); title.textContent = metric.name;
+    const info = product ? stockLot(product) : null;
+    const [statusKey, statusLabel] = info ? [info.status, info.status_label] : (metric.reserved >= metric.case_size ? ["activated", "Threshold reached"] : metric.reserved > 0 ? ["building", "Demand building"] : ["stagnant", "Stagnant"]);
+    const card = document.createElement("article"); card.className = `signal-card status-${statusKey}`;
+    const head = document.createElement("div"); head.className = "signal-head";
+    const title = document.createElement("strong"); title.textContent = product ? `${lotCode(product)} · ${metric.name}` : metric.name;
+    head.append(title, statusChip(statusKey, statusLabel));
     const badge = document.createElement("span"); badge.className = metric.overlooked ? "overlooked-badge" : "signal-tag";
     badge.textContent = metric.overlooked ? "Overlooked — higher want rate than expected" : metric.small_sample ? "Early signal, small sample" : "Sample signal";
     const line = document.createElement("p"); line.textContent = insightText(metric, medianSaves);
-    card.append(title, badge, line);
+    card.append(head, badge, line);
     if (product) { const tags = document.createElement("small"); tags.textContent = `${styles[product.styles?.[0]] || "—"} · ${metals[product.metals?.[0]] || "—"} · ${occasions[product.occasions?.[0]] || "—"}`; card.append(tags); }
+    if (info) {
+      const why = document.createElement("details"); why.className = "why-flagged";
+      const summary = document.createElement("summary"); summary.textContent = "Why flagged?";
+      const body = document.createElement("p"); body.textContent = info.why_flagged;
+      why.append(summary, body); card.append(why);
+    }
     return card;
   }));
+}
+function metricCard(label, value, note, tone = "") {
+  const card = document.createElement("article"); card.className = `kpi ${tone}`;
+  const tag = document.createElement("span"); tag.className = "kpi-label"; tag.textContent = label;
+  const strong = document.createElement("strong"); strong.className = "kpi-value mono"; strong.textContent = value;
+  const small = document.createElement("small"); small.textContent = note;
+  card.append(tag, strong, small); return card;
+}
+function renderStock() {
+  if (!lastStock || !state) return;
+  const totals = lastStock.totals;
+  const kpis = document.querySelector("#stock-kpis");
+  if (kpis) kpis.replaceChildren(
+    metricCard("Inventory cost value", totals.inventory_cost_value === null ? "Data required" : money(totals.inventory_cost_value), "Sample inventory cost · DEMO DATA"),
+    metricCard("Lots not moving", String(totals.lots_stagnant), `of ${totals.lots_total} sample lots`, totals.lots_stagnant ? "tone-stagnant" : ""),
+    metricCard("Reservations forming", `${totals.reservations_forming} units`, `${totals.lots_with_reservations} lot${totals.lots_with_reservations === 1 ? "" : "s"} · ${totals.shops_reserving} shop${totals.shops_reserving === 1 ? "" : "s"} reserving`, totals.reservations_forming ? "tone-building" : ""),
+    metricCard("Lots approaching threshold", String(totals.lots_near_activation), "50% or more of the case target", totals.lots_near_activation ? "tone-building" : ""),
+    metricCard("Lots at activation threshold", String(totals.lots_activated), "Eligible for supplier approval", totals.lots_activated ? "tone-activated" : ""),
+    metricCard("Potential wholesale value", money(totals.potential_wholesale_value), "Sample price × target · threshold-reached lots only"));
+  document.querySelector("#inventory-source").textContent = "DEMO DATA · sample lots and sample prices";
+  renderDemandDetected(); renderSupplierReservations();
+}
+function renderDemandDetected() {
+  const box = document.querySelector("#demand-detected"); if (!box || !state || !lastStock) return;
+  const lot = lastStock.lots.find((item) => item.id === lastStock.highlighted);
+  if (!lot) {
+    box.replaceChildren();
+    const empty = document.createElement("div"); empty.className = "demand-empty";
+    empty.innerHTML = "<strong>No demand signal yet on the sample floor.</strong><p>Open a lot in Browse Lots. A view, like, save or reservation starts the sample. Nothing is flagged until real events are recorded.</p>";
+    box.append(empty); return;
+  }
+  box.replaceChildren();
+  const card = document.createElement("article"); card.className = `demand-card status-${lot.status}`; card.dataset.productId = lot.id;
+  card.innerHTML = '<div class="demand-photo"><img alt=""><span class="mono lot-code"></span><span class="demand-flag"></span></div><div class="demand-body"><div class="demand-top"><div><span class="eyebrow"></span><h3 class="lot-name"></h3><small class="lot-tags"></small></div><span class="demand-status-slot"></span></div><div class="demand-figures"><div><span>Stock quantity</span><b class="mono f-stock"></b></div><div><span>Stock age</span><b class="mono f-age"></b></div><div><span>Activation target</span><b class="mono f-target"></b></div><div><span>Wholesale / unit</span><b class="mono f-price"></b></div><div><span>Reserved now</span><b class="mono f-reserved"></b></div><div><span>Toward activation</span><b class="mono f-pct"></b></div></div><div class="case-meter demand-meter"><i></i></div><p class="demand-why"></p><div class="demand-actions"><button type="button" class="button button-dark demand-intel">Open lot intelligence ↗</button><span class="mono muted"></span></div></div>';
+  card.querySelector("img").src = lot.image; card.querySelector("img").alt = lot.name;
+  card.querySelector(".lot-code").textContent = lot.lot_id;
+  card.querySelector(".demand-flag").textContent = lastStock.highlight_kind === "overlooked" ? "OVERLOOKED LOT" : "DEMAND SIGNAL";
+  card.querySelector(".eyebrow").textContent = lastStock.highlight_kind === "overlooked" ? "MOST INTERESTING OVERLOOKED LOT" : "LOT WITH THE STRONGEST SIGNAL";
+  card.querySelector(".lot-name").textContent = lot.name;
+  card.querySelector(".lot-tags").textContent = `${categories[lot.category] || lot.category} · ${(lot.styles || []).map((value) => styles[value] || value).join(" / ")} · ${(lot.metals || []).map((value) => metals[value] || value).join(" / ")} · ${(lot.occasions || []).map((value) => occasions[value] || value).join(" / ")}`;
+  card.querySelector(".demand-status-slot").replaceChildren(statusChip(lot.status, lot.status_label));
+  card.querySelector(".f-stock").textContent = lot.stock_quantity === null ? "Data required" : `${lot.stock_quantity} units`;
+  card.querySelector(".f-age").textContent = lot.stock_age_days === null || lot.stock_age_days === undefined ? "Data required" : `${lot.stock_age_days} days`;
+  card.querySelector(".f-target").textContent = `${lot.case_size} units`;
+  card.querySelector(".f-price").textContent = `${money(lot.wholesale_price)} (sample)`;
+  card.querySelector(".f-reserved").textContent = `${lot.reserved_units} / ${lot.case_size} units · ${lot.shops} shop${lot.shops === 1 ? "" : "s"}`;
+  card.querySelector(".f-pct").textContent = `${lot.pct}%`;
+  card.querySelector(".demand-meter i").style.width = `${lot.pct}%`;
+  card.querySelector(".demand-meter").classList.toggle("is-activated", lot.status === "activated");
+  card.querySelector(".demand-why").textContent = lot.why_flagged;
+  card.querySelector(".demand-actions span").textContent = `${lot.views} views · ${lot.likes} likes · ${lot.saves} saves · ${lot.reserved_units} units reserved`;
+  card.querySelector(".demand-intel").addEventListener("click", () => {
+    insightProductId = lot.id; renderProductInsight();
+    document.querySelector("#studio-inventory").scrollIntoView({ behavior: "smooth", block: "start" });
+    document.querySelectorAll("[data-studio-nav]").forEach((item) => item.classList.toggle("is-active", item.dataset.studioNav === "inventory"));
+  });
+  box.append(card);
+}
+function renderSupplierReservations() {
+  const box = document.querySelector("#supplier-reservations"); if (!box || !lastStock) return;
+  const active = lastStock.lots.filter((lot) => lot.reserved_units > 0);
+  if (!active.length) {
+    box.replaceChildren();
+    const empty = document.createElement("p"); empty.className = "demand-empty"; empty.textContent = "No reservations yet. When a shop reserves units in Browse Lots, the lot total and case progress appear here."; box.append(empty);
+  } else {
+    const table = document.createElement("table"); table.className = "res-table";
+    table.innerHTML = "<thead><tr><th>Lot</th><th>Reserved</th><th>Shops</th><th>Toward activation</th><th>Status</th><th>Sample reservation value</th></tr></thead><tbody></tbody>";
+    active.forEach((lot) => {
+      const row = document.createElement("tr"); row.dataset.productId = lot.id;
+      row.innerHTML = '<td><span class="mono"></span><b class="lot-name"></b></td><td class="mono r-units"></td><td class="mono r-shops"></td><td><div class="case-bar"><i></i></div><span class="mono r-pct"></span></td><td class="r-status"></td><td class="mono r-value"></td>';
+      row.querySelector(".lot-name").textContent = lot.name; row.querySelector(".mono").textContent = lot.lot_id;
+      row.querySelector(".r-units").textContent = `${lot.reserved_units} / ${lot.case_size} units`;
+      row.querySelector(".r-shops").textContent = String(lot.shops);
+      row.querySelector(".case-bar i").style.width = `${lot.pct}%`;
+      row.querySelector(".r-pct").textContent = `${lot.pct}%`;
+      row.querySelector(".r-status").replaceChildren(statusChip(lot.status, lot.status_label));
+      row.querySelector(".r-value").textContent = `${money(lot.sample_reservation_value)} (not cash received)`;
+      table.querySelector("tbody").append(row);
+    });
+    box.replaceChildren(table);
+  }
+  const activity = document.querySelector("#reservation-activity"); if (!activity) return;
+  const rows = lastStock.reservation_activity || [];
+  if (!rows.length) { activity.replaceChildren(); const none = document.createElement("p"); none.className = "catalog-note"; none.textContent = "No reservation events recorded yet."; activity.append(none); return; }
+  const list = document.createElement("div"); list.className = "activity-rows";
+  rows.forEach((item) => {
+    const row = document.createElement("div"); row.className = "activity-row";
+    const time = document.createElement("span"); time.className = "mono"; time.textContent = String(item.created || "").replace("T", " ").slice(0, 19);
+    const lot = document.createElement("span"); lot.textContent = `${item.lot_id} · ${item.name}`;
+    const kind = document.createElement("b"); kind.className = item.type === "cancelled" ? "tone-stagnant" : "tone-activated"; kind.textContent = item.type === "cancelled" ? "Reservation cancelled" : "Units reserved";
+    row.append(time, lot, kind); list.append(row);
+  });
+  activity.replaceChildren(list);
+}
+async function loadStock() {
+  const requestVersion = ++stockRequestVersion;
+  try {
+    const stock = await api("/api/commerce/stock");
+    if (requestVersion !== stockRequestVersion || !state || !stock || !Array.isArray(stock.lots) || !stock.totals) return;
+    lastStock = stock;
+    renderStock(); renderInventory(); renderBrowseWall(); renderProductInsight(); renderDemandSignals(lastDashboard);
+    const period = stock.totals;
+    const note = document.querySelector("#signal-period");
+    if (note) note.textContent = period.first_event_at
+      ? `Sample size: ${period.views} views, ${period.likes} likes, ${period.saves} saves and ${period.reservations_forming} reserved units from recorded demo activity between ${period.first_event_at} and ${period.last_event_at} (UTC). Not market-wide demand.`
+      : "No recorded demo activity yet. Sample size is zero; nothing is flagged.";
+  } catch (problem) { console.warn("Stock view not loaded:", problem.message); }
 }
 async function refreshDashboard() {
   const requestVersion = ++dashboardRequestVersion, actionVersion = mutationVersion;
@@ -764,61 +809,12 @@ async function refreshDashboard() {
     document.querySelector("#dashboard-error").textContent = "";
     lastDashboard = result;
     renderAudience(result); renderDemandSignals(result); renderProductInsight();
+    loadStock();
   } catch (problem) {
     if (requestVersion === dashboardRequestVersion && actionVersion === mutationVersion && !pendingWrites)
       document.querySelector("#dashboard-error").textContent = `Sync failed: ${problem.message}`;
     else console.warn("Discarded outdated dashboard error:", problem.message);
   }
-}
-const questions = {
-  preferences: [
-    ["category", "Which jewellery type?", categories], ["style", "Which style do you like?", styles],
-    ["metal", "Which metal colour?", metals], ["budget", "Highest budget?", { low: "HK$150", mid: "HK$300", high: "HK$500", unknown: "No limit" }]
-  ],
-  lifestyle: [
-    ["energy", "On a day off, you prefer?", { quiet: "Time alone", social: "Time with friends", unknown: "Not sure" }],
-    ["pace", "A new plan comes up?", { planned: "Plan ahead", spontaneous: "Go with it", unknown: "Depends" }],
-    ["occasion", "Which occasion is it for?", occasions], ["outfit", "Your everyday outfit is closer to?", styles]
-  ]
-};
-for (const page of Object.keys(questions)) {
-  const section = document.querySelector(`[data-page="${page}"]`);
-  section.querySelector(".question-card").replaceChildren(...questions[page].map(([name, title, options]) => {
-    const fieldset = document.createElement("fieldset"); const legend = document.createElement("legend"); legend.textContent = title; fieldset.append(legend);
-    const choices = document.createElement("div"); choices.className = "choices";
-    for (const [value, label] of Object.entries(options)) {
-      const option = document.createElement("label"); const input = document.createElement("input"); input.type = "radio"; input.name = name; input.value = value; input.checked = value === "unknown";
-      const span = document.createElement("span"); span.textContent = label; option.append(input, span); choices.append(option);
-    }
-    fieldset.append(choices); return fieldset;
-  }));
-  section.querySelectorAll("[data-deck-action]").forEach((button) => button.addEventListener("click", () => {
-    deckIndex[page] = Math.max(0, Math.min(3, deckIndex[page] + (button.dataset.deckAction === "next" ? 1 : -1))); updateDeck(page);
-  }));
-  section.querySelector(".question-card").addEventListener("change", () => { if (mode === "discover") { deckIndex[page] = Math.min(3, deckIndex[page] + 1); updateDeck(page); } });
-}
-function updateDeck(page) {
-  const section = document.querySelector(`[data-page="${page}"]`);
-  section.querySelectorAll("fieldset").forEach((fieldset, position) => { fieldset.hidden = position !== deckIndex[page]; });
-  section.querySelector("[data-deck-status]").textContent = `${deckIndex[page] + 1} / 4`;
-  section.querySelector('[data-deck-action="previous"]').disabled = deckIndex[page] === 0;
-  section.querySelector('[data-deck-action="next"]').disabled = deckIndex[page] === 3;
-  section.querySelector(".deck-finish").hidden = deckIndex[page] !== 3;
-}
-function cancelAnalysis() {
-  if (analysis?.status === "pending") analysis.controller.abort();
-  document.querySelector("#photo-confirm").checked = false;
-  document.querySelector("#photo-choice").hidden = true;
-  analysis = null; updateAnalysisStatus();
-}
-function showPhotoChoice(vision) {
-  const labels = [];
-  if (vision.style !== "unknown") labels.push(`Style: ${styles[vision.style]}`);
-  if (vision.design_scale !== "unknown") labels.push(`Styling scale: ${{ delicate: "light", balanced: "medium", statement: "bold" }[vision.design_scale]}`);
-  if (vision.ring_shape !== "unknown") labels.push(`Ring outline: ${{ round: "round", elongated: "long", geometric: "geometric" }[vision.ring_shape]}`);
-  document.querySelector("#photo-confirm").checked = false;
-  document.querySelector("#photo-choice").hidden = !labels.length;
-  document.querySelector("#photo-clues").textContent = labels.join(" · ");
 }
 function exactObject(value, fields) {
   return value && typeof value === "object" && !Array.isArray(value) &&
@@ -827,86 +823,6 @@ function exactObject(value, fields) {
 function validText(value, limit) {
   return typeof value === "string" && value.trim().length > 0 && Array.from(value.trim()).length <= limit;
 }
-function validPhotoResult(result, kinds) {
-  return exactObject(result, ["schema_version", "observations", "style", "design_scale", "ring_shape", "suggestion"]) && result.schema_version === 1 &&
-    Object.keys(styles).includes(result.style) && ["delicate", "balanced", "statement", "unknown"].includes(result.design_scale) &&
-    ["round", "elongated", "geometric", "unknown"].includes(result.ring_shape) && validText(result.suggestion, 60) &&
-    exactObject(result.observations, ["hand", "face", "body"]) && (kinds.includes("hand") || result.ring_shape === "unknown") &&
-    (kinds.includes("face") || kinds.includes("body") || result.style === "unknown") &&
-    ["hand", "face", "body"].every((kind) => kinds.includes(kind) ? validText(result.observations[kind], 60) : result.observations[kind] === null);
-}
-function updateAnalysisStatus() {
-  if (analysis?.status !== "pending") {
-    const link = document.querySelector("#results-next");
-    link.removeAttribute("aria-disabled"); link.textContent = "See matched designs →";
-  }
-  document.querySelector("#questionnaire-only").hidden = !analysis || analysis.status === "ready";
-  document.querySelectorAll(".photo-analysis-status").forEach((box) => {
-    box.hidden = !analysis; if (!analysis) return;
-    box.dataset.analysisState = analysis.status;
-    const elapsed = Date.now() - analysis.started;
-    const message = analysis.status === "error" ? `Photo analysis failed: ${analysis.error}` : analysis.status === "ready" ? "Photo analysis and schema check are done." :
-      elapsed >= 25000 ? "Photo analysis is slower than expected; still waiting, up to about 45 seconds. You can read the report." : elapsed >= 10000 ? "The model is working on the photos. You can keep answering." : "Photos are analysed in the background. You can keep answering or read the report.";
-    if (box.querySelector("span").textContent !== message) box.querySelector("span").textContent = message;
-    box.querySelector("button").hidden = analysis.status !== "error";
-  });
-}
-function startAnalysis(retry = false) {
-  const kinds = Object.keys(photos); if (!kinds.length) return null;
-  if (!state?.consent || consentUpdateInProgress) {
-    notify(consentUpdateInProgress ? "Consent is updating. Start the photo analysis in a moment." : "Confirm the data notice first.");
-    return null;
-  }
-  if (analysis && !(retry && analysis.status === "error")) return analysis;
-  const task = { controller: new AbortController(), started: Date.now(), status: "pending", result: null, error: null, promise: null, timedOut: false };
-  analysis = task; updateAnalysisStatus();
-  const timer = setTimeout(() => { task.timedOut = true; task.controller.abort(); }, 45000);
-  task.promise = (async () => {
-    try {
-      const body = new FormData(); kinds.forEach((kind) => body.append(kind, photos[kind].file)); body.append("consent", "yes");
-      const response = await fetch("/api/analyze-photos", { method: "POST", body, signal: task.controller.signal });
-      if (!response.headers.get("Content-Type")?.includes("application/json")) throw new Error(`The server did not return JSON (HTTP ${response.status}).`);
-      const result = await response.json();
-      if (!response.ok) throw new Error(typeof result?.error === "string" ? result.error : "Photo analysis failed. Try again.");
-      if (!validPhotoResult(result, kinds)) throw new Error("Photo analysis returned an invalid format. Try again.");
-      task.status = "ready"; task.result = result;
-    } catch (problem) {
-      task.status = "error"; task.error = task.timedOut ? "Waited over 45 seconds and stopped. Retry, or clear photos and use answers only." : problem.name === "AbortError" ? "Analysis cancelled." : problem.message || "Network error. Try again.";
-    } finally { clearTimeout(timer); if (analysis === task) updateAnalysisStatus(); }
-    return task;
-  })();
-  return task;
-}
-function renderProfile(answers, vision) {
-  const style = answers.style !== "unknown" ? answers.style : answers.outfit;
-  const budget = answers.budget === "unknown" ? "No limit" : { low: "≤ HK$150", mid: "≤ HK$300", high: "≤ HK$500" }[answers.budget];
-  if (mode === "find") document.querySelector("#find-summary").textContent =
-    `Brief: ${categories[answers.category]} · budget ${budget} (sample price) · ${styles[style]} · ${occasions[answers.occasion]}.`;
-  document.querySelector("#profile-title").textContent = style === "unknown" ? "Still exploring freely" : `${styles[style]} taste`;
-  document.querySelector("#profile-description").textContent = `You chose ${categories[answers.category]}. You prefer ${styles[style]} style and ${metals[answers.metal]}. These are your answers, not a claim about your personality.`;
-  document.querySelector("#profile-rhythm").textContent = `${answers.energy === "quiet" ? "You chose time alone." : answers.energy === "social" ? "You chose time with friends." : "Your pace can stay open."} ${answers.pace === "planned" ? "You tend to plan ahead." : answers.pace === "spontaneous" ? "You tend to go with the moment." : "You plan as the day needs."} `;
-  document.querySelector("#profile-inspiration").textContent = `Occasions: ${occasions[answers.occasion]}. Delicate designs move easily; bolder designs lead a look. The choice stays yours.`;
-  const rows = [["Occasion", occasions[answers.occasion]], ["Budget cap", budget]];
-  for (const kind of ["hand", "face", "body"]) rows.push([{ hand: "Hand", face: "Face", body: "Full body" }[kind], vision?.observations[kind] || (photos[kind] ? !analysis ? "Answers only, photo clues not used" : analysis.status === "error" ? "Analysis failed. Retry or use answers only" : "Analysing, please wait" : "Not uploaded")]);
-  rows.push(["Style check", !vision ? "No photo style clue yet" : vision.style === "unknown" || style === "unknown" ? "Not enough clues to judge" : vision.style === style ? "Answers and visible style agree" : "They differ; answers lead the style match"]);
-  rows.push(["Styling idea", vision?.suggestion || "Photos are a reference only. No photo clues are used until analysis is done"]);
-  document.querySelector("#profile-observations").replaceChildren(...rows.map(([label, value]) => {
-    const row = document.createElement("div"); row.className = "detail-row"; const span = document.createElement("span"); span.textContent = label; const strong = document.createElement("strong"); strong.textContent = value; row.append(span, strong); return row;
-  }));
-}
-async function finishProfile(task, snapshot) {
-  await task.promise;
-  if (analysis !== task || profile !== snapshot || revision !== snapshot.revision) return;
-  renderProfile(snapshot.answers, task.result);
-  if (task.status === "ready") {
-    showPhotoChoice(task.result);
-    renderSelection(rank(snapshot.answers).slice(0, 3)); reportReady = true;
-  }
-}
-document.querySelector("#photo-confirm").addEventListener("change", (event) => {
-  if (!profile || analysis?.status !== "ready" || !reportReady) return;
-  renderSelection(rank(profile.answers, event.currentTarget.checked ? analysis.result : null).slice(0, 3));
-});
 document.querySelector("#start-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (consentUpdateInProgress) return;
@@ -914,9 +830,8 @@ document.querySelector("#start-form").addEventListener("submit", async (event) =
   consentUpdateInProgress = true; updateConsentControls();
   try {
     applyState(await api("/api/commerce/consent", { accepted: true })); notify("");
-    const product = invitedProduct(); if (product) openInvitation(product); else location.hash = "choice";
-  }
-  catch (problem) { notify(problem.message); }
+    location.hash = "discover";
+  } catch (problem) { notify(problem.message); }
   finally { consentUpdateInProgress = false; updateConsentControls(); }
 });
 consent.addEventListener("change", () => notify(""));
@@ -934,82 +849,38 @@ document.querySelector("#withdraw-consent").addEventListener("click", async () =
   } catch (problem) { notify(`Withdrawal not confirmed: ${problem.message} Try again or refresh to check.`); }
   finally { consentUpdateInProgress = false; updateConsentControls(); }
 });
-document.querySelectorAll("[data-mode-choice]").forEach((button) => button.addEventListener("click", () => {
-  setMode(button.dataset.modeChoice); location.hash = mode;
-}));
-document.querySelector("#find-form").addEventListener("submit", (event) => {
-  event.preventDefault(); const error = document.querySelector("#find-error"); error.textContent = "";
-  try {
-    const answers = parseFind(); const ranked = rank(answers);
-    cancelAnalysis(); profile = null; recommendationEntry = "find"; reportReady = true;
-    renderSelection(ranked.slice(0, 3));
-    findContext = { answers: Object.fromEntries(["category", "maxBudget", "style", "occasion"].map((key) => [key, answers[key]])),
-      ids: selected.map((product) => product.id) };
-    document.querySelector("#find-summary").textContent = `Brief: ${categories[answers.category]} · budget ≤ ${money(answers.maxBudget)} (sample price) · ${styles[answers.style]} · ${occasions[answers.occasion]}. Found ${ranked.length} designs; showing the first ${Math.min(3, ranked.length)}.`;
-    location.hash = "terminal";
-  } catch (problem) { error.textContent = problem.message; }
-});
-document.querySelector("#product-prev").addEventListener("click", () => moveProduct(-1));
-document.querySelector("#product-next").addEventListener("click", () => moveProduct(1));
-document.querySelectorAll("[data-interest]").forEach((button) => button.addEventListener("click", () => interest(button.dataset.interest, button.dataset.interest !== "saved")));
+document.querySelectorAll("[data-interest]").forEach((button) => button.addEventListener("click", () => interest(button.dataset.interest)));
 document.querySelector("#reserve-product").addEventListener("click", async () => {
   if (!reservationDemoEnabled) { notify("This feature is not open yet."); return; }
   const product = activeProduct(); if (busy || !product) return;
-  busy = true; updateProductControls();
   const wasReserved = product.reserved;
+  let units = 1;
+  if (!wasReserved) {
+    units = Number(document.querySelector("#reserve-quantity")?.value || 1);
+    if (!Number.isSafeInteger(units) || units < 1 || units > product.case_size) {
+      notify(`Enter a whole number of units from 1 to ${product.case_size}.`); return;
+    }
+    if (units > Math.max(0, product.case_size - product.quantity)) {
+      notify(`Only ${Math.max(0, product.case_size - product.quantity)} units can still join this lot.`); return;
+    }
+  }
+  busy = true; updateProductControls();
   const shown = wasReserved ? null : ensureShown(), task = exposure, generation = aiGeneration;
   try {
     if (!wasReserved && (!await shown || !isCurrentExposure(task))) return;
-    const next = await api("/api/commerce/reserve", { product_id: product.id, active: !wasReserved, exposure_id: task?.id });
+    const next = await api("/api/commerce/reserve", wasReserved
+      ? { product_id: product.id, active: false }
+      : { product_id: product.id, active: true, exposure_id: task?.id, quantity: units });
     if (generation !== aiGeneration || !state?.consent || consentUpdateInProgress) return;
     applyState(next);
-    document.querySelector("#reservation-feedback").textContent = `${product.name}: ${wasReserved ? "cancelled" : "reserved"}. Free to cancel. No payment, no confirmed sale, no shipping.`;
+    const fresh = state.products.find((item) => item.id === product.id);
+    const reached = fresh && fresh.quantity >= fresh.case_size;
+    document.querySelector("#reservation-feedback").textContent = wasReserved
+      ? `${lotCode(product)} · ${product.name}: reservation cancelled. Its units are free for other shops.`
+      : `${lotCode(product)} · ${product.name}: ${unitsText(units)} reserved. ${reached ? "Case target reached; supplier approval is the next step." : `${Math.max(0, fresh ? fresh.case_size - fresh.quantity : 0)} units still needed to activate.`} A reservation is not a payment. No payment, no confirmed sale, no shipping.`;
   } catch (problem) { notify(problem.message); }
   finally { busy = false; updateProductControls(); }
 });
-document.querySelector("#invite-friends").addEventListener("click", async () => {
-  if (!reservationDemoEnabled) { notify("This feature is not open yet."); return; }
-  const product = activeProduct(); if (!product) return;
-  const url = invitationUrl(product);
-  const text = `Come and see “${product.name}”!\n${product.quantity} / ${product.case_size} now, ${money(product.current_price)} for now. Reserve the same design together; the capsule activates at the case size.\nFree reservation, not a paid order. No payment, no shipping.\n${url}`;
-  const box = document.querySelector("#invite-text"); box.value = text; box.hidden = false;
-  try {
-    if (navigator.share) {
-      await navigator.share({ title: "GEMDROP · Reserve with me", text: text.slice(0, text.lastIndexOf("\n")), url });
-      notify("Share is open. Choose a friend to invite.");
-    } else if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text); notify("Invite text and link copied. Send it to a friend.");
-    } else { box.focus(); box.select(); notify("Copy the invite text and link below."); }
-  } catch (problem) {
-    notify(problem.name === "AbortError" ? "Share cancelled. You can still copy the invite below." : `Share is not available: ${problem.message}. Copy the invite text below.`);
-    box.focus(); box.select();
-  }
-});
-let drag = null;
-const deck = document.querySelector("#products");
-deck.addEventListener("pointerdown", (event) => {
-  if (mode !== "discover" || busy || !event.isPrimary || event.button !== 0 || !selected.length) return;
-  drag = { x: event.clientX, y: event.clientY, pointer: event.pointerId, card: deck.querySelector('[data-stack-position="0"]'), horizontal: false };
-  deck.setPointerCapture(event.pointerId);
-});
-deck.addEventListener("pointermove", (event) => {
-  if (!drag || event.pointerId !== drag.pointer) return;
-  const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
-  if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) drag.horizontal = true;
-  if (drag.horizontal) {
-    drag.card.classList.add("is-dragging"); drag.card.style.setProperty("--drag-x", `${Math.max(-180, Math.min(180, dx))}px`); drag.card.style.setProperty("--drag-rotation", `${dx / 30}deg`);
-    drag.card.classList.toggle("is-liking", dx > 40); drag.card.classList.toggle("is-passing", dx < -40);
-  }
-});
-function clearDrag() {
-  if (!drag) return; drag.card.classList.remove("is-dragging", "is-liking", "is-passing"); drag.card.style.removeProperty("--drag-x"); drag.card.style.removeProperty("--drag-rotation"); drag = null;
-}
-deck.addEventListener("pointerup", (event) => {
-  if (!drag || drag.pointer !== event.pointerId) return;
-  const dx = event.clientX - drag.x, horizontal = drag.horizontal; clearDrag();
-  if (horizontal && Math.abs(dx) >= 60) interest(dx > 0 ? "right" : "passed", true, Math.max(-180, Math.min(180, dx)));
-});
-deck.addEventListener("pointercancel", clearDrag); deck.addEventListener("lostpointercapture", clearDrag);
 document.querySelector("#inventory-select-all").addEventListener("click", () => {
   const inputs = [...document.querySelectorAll("#inventory-products input")]; const checked = !inputs.every((input) => input.checked);
   inputs.forEach((input, index) => { input.checked = checked && index < 9; }); document.querySelector("#inventory-output").hidden = true; document.querySelector("#inventory-error").textContent = "";
@@ -1024,16 +895,13 @@ function aiSnapshot(kind) {
     const ids = [...document.querySelectorAll("#inventory-products input:checked")].map((input) => input.value);
     return { key: JSON.stringify([state.revision, ids]), payload: { ids } };
   }
-  if (kind === "profile") return { key: JSON.stringify(state.taste), payload: {} };
-  return { key: JSON.stringify([findContext, state.taste]), payload: findContext };
+  return { key: JSON.stringify(state.taste), payload: {} };
 }
 function aiDescription(kind, analysis) {
   if (kind === "stock") return "Model visual tags · sample terms and themes unchanged\n" + analysis.items.map((item) =>
     `${state.products.find((product) => product.id === item.id)?.name || item.id}\n${styles[item.style]} / ${metals[item.metal]} / ${textures[item.texture]} / ${occasions[item.occasion]}\n${item.summary}`).join("\n\n");
-  if (kind === "profile") return `Model taste card · a summary of choices, not a personality test\n${analysis.title}\n${analysis.summary}\n` +
+  return `Model taste card · a summary of choices, not a personality test\n${analysis.title}\n${analysis.summary}\n` +
     analysis.evidence.map((item) => `${featureLabel(item.tag)}: ${item.reason}`).join("\n");
-  return "Model match note · rules still set the order\n" + analysis.matches.map((item) =>
-    `${state.products.find((product) => product.id === item.id)?.name || item.id}：${item.reason}`).join("\n\n");
 }
 function learnerText(data) {
   if (!data.decisions) return "No swipes yet. Like, save or skip a few designs first.";
@@ -1074,29 +942,25 @@ function validAIResult(result, kind, snapshot) {
         typeof item.tag === "string" && Object.hasOwn(state.taste.weights, item.tag) && validText(item.reason, 90)) &&
       new Set(value.evidence.map((item) => item.tag)).size === value.evidence.length;
   }
-  const key = kind === "stock" ? "items" : "matches";
+  const key = "items";
   if (!exactObject(value, [key]) || !Array.isArray(value[key]) || value[key].length !== snapshot.payload.ids.length) return false;
   const validItems = value[key].every((item) => {
-    if (!exactObject(item, kind === "stock" ? ["id", "style", "metal", "texture", "occasion", "summary"] : ["id", "reason"]) ||
+    if (!exactObject(item, ["id", "style", "metal", "texture", "occasion", "summary"]) ||
         !snapshot.payload.ids.includes(item.id)) return false;
-    return kind === "stock" ? Object.hasOwn(styles, item.style) && Object.hasOwn(metals, item.metal) &&
-      Object.hasOwn(textures, item.texture) && Object.hasOwn(occasions, item.occasion) && validText(item.summary, 80) : validText(item.reason, 120);
+    return Object.hasOwn(styles, item.style) && Object.hasOwn(metals, item.metal) &&
+      Object.hasOwn(textures, item.texture) && Object.hasOwn(occasions, item.occasion) && validText(item.summary, 80);
   });
   return validItems && new Set(value[key].map((item) => item.id)).size === value[key].length;
 }
 function updateAIViews() {
   if (!state) return;
-  for (const kind of ["stock", "profile", "match"]) {
+  for (const kind of ["stock", "profile"]) {
     const snapshot = aiSnapshot(kind);
     const cached = aiCache.get(`${kind}:${snapshot.key}`);
-    document.querySelector(`#ai-${kind}-result`).textContent = cached ? aiDescription(kind, cached.analysis) : "";
-    if (kind === "match" && !cached && selected.some((product) => product.reasons.some((reason) => reason.startsWith("Model note: ")))) {
-      updateSelectionReasons(selected.map((product) => ({
-        ...product, reasons: product.reasons.filter((reason) => !reason.startsWith("Model note: "))
-      })));
-    }
-    if (!cached && aiPending.get(kind) !== snapshot.key && [...aiCache.keys()].some((key) => key.startsWith(`${kind}:`))) {
-      document.querySelector(`#ai-${kind}-status`).textContent = "Your choice changed. The old result is not used for this analysis; request again if you want.";
+    const resultBox = document.querySelector(`#ai-${kind}-result`); if (resultBox) resultBox.textContent = cached ? aiDescription(kind, cached.analysis) : "";
+    const statusBox = document.querySelector(`#ai-${kind}-status`);
+    if (statusBox && !cached && aiPending.get(kind) !== snapshot.key && [...aiCache.keys()].some((key) => key.startsWith(`${kind}:`))) {
+      statusBox.textContent = "Your choice changed. The old result is not used for this analysis; request again if you want.";
     }
   }
 }
@@ -1107,8 +971,7 @@ document.querySelectorAll("[data-ai]").forEach((button) => button.addEventListen
   const generation = aiGeneration;
   if (kind === "stock" && !snapshot.payload.ids.length) { status.textContent = "Choose at least one sample product first."; return; }
   if (kind === "stock" && snapshot.payload.ids.length > 9) { status.textContent = `The model reads up to 9 designs at one time. You chose ${snapshot.payload.ids.length}. Clear some first.`; return; }
-  if (kind === "profile" && !state.taste.signal_count) { status.textContent = "Like, skip or save designs in the Capsule Lab first."; return; }
-  if (kind === "match" && (!snapshot.payload || !snapshot.payload.ids.length)) { status.textContent = "Enter a clear brief in Find and get candidates first."; return; }
+  if (kind === "profile" && !state.taste.signal_count) { status.textContent = "Like, skip or save designs in Browse Lots first."; return; }
   button.disabled = true; aiPending.set(kind, snapshot.key);
   status.textContent = "Analysing. Wait up to 45 seconds. You can keep browsing.";
   try {
@@ -1116,26 +979,13 @@ document.querySelectorAll("[data-ai]").forEach((button) => button.addEventListen
     if (generation !== aiGeneration || kind !== "stock" && !state?.consent) return;
     if (aiSnapshot(kind).key !== snapshot.key) { status.textContent = "Your choice changed. This result is not used; analyse again with the new filters."; return; }
     if (!validAIResult(result, kind, snapshot)) throw new Error("The model result has an invalid structure. Try again.");
-    if (kind === "match") {
-      result.analysis.matches = snapshot.payload.ids.map((id) => result.analysis.matches.find((item) => item.id === id));
-    }
-    const description = aiDescription(kind, result.analysis);
-    if (kind === "match") {
-      const matches = result.analysis.matches;
-      if (currentPage === "terminal") {
-        const items = selected.map((product) => {
-          const item = matches.find((match) => match.id === product.id);
-          return { ...product, reasons: [...product.reasons.filter((reason) => !reason.startsWith("Model note: ")), `Model note: ${item.reason}`] };
-        });
-        updateSelectionReasons(items);
-      }
-    }
     aiCache.set(cacheKey, result);
-    document.querySelector(`#ai-${kind}-result`).textContent = description;
+    if (kind === "stock") result.analysis.items.forEach((item) => { aiStockTags[item.id] = item; });
+    document.querySelector(`#ai-${kind}-result`).textContent = aiDescription(kind, result.analysis);
     status.textContent = "The model result passed the schema check. For reference only. The same data is not requested again.";
   } catch (problem) {
     if (generation === aiGeneration && aiSnapshot(kind).key === snapshot.key)
-      status.textContent = `Analysis not finished: ${problem.message} ${kind === "stock" ? "The tag list did not change. Try again." : kind === "profile" ? "Your taste card did not change. Try again." : "You can keep browsing with the basic matches; try again later."}`;
+      status.textContent = `Analysis not finished: ${problem.message} ${kind === "stock" ? "The tag list did not change. Try again." : "Your taste card did not change. Try again."}`;
     else console.warn("Discarded outdated AI error:", problem.message);
   }
   finally { button.disabled = false; aiPending.delete(kind); }
@@ -1150,16 +1000,22 @@ document.querySelector("#generate-drops").addEventListener("click", () => {
     drops: state.themes.map((theme) => ({ id: theme.id, name: theme.name, product_ids: products.filter((product) => product.styles[0] === theme.id).map((product) => product.id) })).filter((drop) => drop.product_ids.length) }, null, 2);
   document.querySelector("#inventory-output").hidden = false;
 });
+for (const id of ["filter-category", "filter-style", "filter-price", "filter-size"]) {
+  document.querySelector(`#${id}`)?.addEventListener("change", renderBrowseWall);
+}
+document.querySelector("#filter-reset")?.addEventListener("click", () => {
+  for (const id of ["filter-category", "filter-style", "filter-price", "filter-size"]) {
+    const field = document.querySelector(`#${id}`); if (field) field.value = "all";
+  }
+  renderBrowseWall();
+});
 document.querySelector("#refresh-dashboard").addEventListener("click", refreshDashboard);
-document.querySelector("#refresh-drops").addEventListener("click", refreshDropTiming);
 document.querySelectorAll("[data-studio-nav]").forEach((button) => button.addEventListener("click", () => {
   document.querySelectorAll("[data-studio-nav]").forEach((item) => item.classList.toggle("is-active", item === button));
   const section = document.querySelector(`[data-studio-section="${button.dataset.studioNav}"]`);
-  if (section) section.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (section) section.scrollIntoView({ behavior: "instant", block: "start" });
 }));
-document.querySelector("#gemid-matches")?.addEventListener("click", () => {
-  location.hash = mode === "find" && reportReady ? "terminal" : mode === "discover" && reportReady ? "recommendations" : mode === "find" ? "find" : "discover";
-});
+document.querySelector("#gemid-matches")?.addEventListener("click", () => { location.hash = "discover"; });
 document.querySelector("#gemid-share")?.addEventListener("click", async () => {
   const text = `My GEMDROP identity: ${document.querySelector("#gemid-title").textContent} — ${document.querySelector("#gemid-subtitle").textContent} (${gemIdentityCode()})`;
   try {
@@ -1194,62 +1050,12 @@ document.querySelector("#upload-form").addEventListener("submit", async (event) 
 document.querySelector("#reset-demo").addEventListener("click", async (event) => {
   const button = event.currentTarget; button.disabled = true;
   try {
-    applyState(await api("/api/commerce/reset", { confirm: true })); exposure = null;
+    applyState(await api("/api/commerce/reset", { confirm: true })); exposure = null; lastStock = null;
     await refreshDashboard(); notify("Demo data is reset.");
   } catch (problem) { notify(`Reset failed: ${problem.message}`); }
   finally { button.disabled = false; }
 });
-document.querySelector("#photos-next").addEventListener("click", () => startAnalysis());
-document.querySelectorAll("[data-photo]").forEach((input) => input.addEventListener("change", () => {
-  const file = input.files[0]; if (!file) return;
-  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 8 * 1024 * 1024) { document.querySelector("#photo-error").textContent = "Choose a JPG, PNG or WebP file up to 8MB. Your earlier photo is kept."; input.value = ""; return; }
-  cancelAnalysis(); revision += 1; profile = null; reportReady = false;
-  const kind = input.dataset.photo; if (photos[kind]) URL.revokeObjectURL(photos[kind].url);
-  photos[kind] = { file, url: URL.createObjectURL(file) };
-  const tile = document.querySelector(`#upload-${kind}`); tile.style.backgroundImage = `url("${photos[kind].url}")`; tile.classList.add("has-image"); document.querySelector("#photo-error").textContent = "";
-}));
-function clearPhotoUploads() {
-  document.querySelectorAll("[data-photo]").forEach((input) => { const kind = input.dataset.photo; if (photos[kind]) URL.revokeObjectURL(photos[kind].url); delete photos[kind]; input.value = ""; const tile = document.querySelector(`#upload-${kind}`); tile.classList.remove("has-image"); tile.style.backgroundImage = ""; });
-  document.querySelector("#photo-error").textContent = "";
-}
-document.querySelector("#clear-photos").addEventListener("click", () => {
-  cancelAnalysis(); revision += 1; profile = null; reportReady = false; clearPhotoUploads();
-});
-document.querySelectorAll(".retry-photo-analysis").forEach((button) => button.addEventListener("click", () => { const task = startAnalysis(true); if (task && profile) finishProfile(task, profile); }));
-document.querySelector("#questionnaire-only").addEventListener("click", () => {
-  if (!profile) return;
-  cancelAnalysis(); renderProfile(profile.answers, null);
-  renderSelection(rank(profile.answers).slice(0, 3)); reportReady = true;
-  notify("Stopped waiting. This match uses only your answers and demo taste, not photo clues.");
-});
-document.querySelector("#journey").addEventListener("change", () => { revision += 1; reportReady = false; profile = null; });
-document.querySelector("#journey").addEventListener("submit", (event) => {
-  findContext = null;
-  event.preventDefault(); const answers = Object.fromEntries(new FormData(event.currentTarget)); const task = startAnalysis();
-  document.querySelector("#photo-confirm").checked = false;
-  document.querySelector("#photo-choice").hidden = true;
-  profile = { answers, revision }; recommendationEntry = "results"; reportReady = !task;
-  renderProfile(answers, null); if (!task) renderSelection(rank(answers).slice(0, 3));
-  location.hash = "results"; if (task) finishProfile(task, profile);
-});
-document.querySelector("#results-next").addEventListener("click", async (event) => {
-  if (reportReady) return;
-  event.preventDefault(); if (!analysis || analysis.status === "error" || !profile) { updateAnalysisStatus(); return; }
-  const link = event.currentTarget; if (link.getAttribute("aria-disabled") === "true") return;
-  const task = analysis, snapshot = profile; link.setAttribute("aria-disabled", "true"); link.textContent = "Please wait, photos are being analysed…";
-  await task.promise;
-  if (analysis !== task || profile !== snapshot || currentPage !== "results") return;
-  if (reportReady) location.hash = mode === "find" ? "terminal" : "recommendations";
-});
-document.querySelector("#deck-end-close").addEventListener("click", () => {
-  hideDeckEnd();
-  document.querySelector("#product-status").focus({ preventScroll: true });
-});
-document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && !document.querySelector("#deck-end").hidden) hideDeckEnd();
-});
-window.addEventListener("hashchange", () => { clearDrag(); showPage(); });
-setInterval(() => { if (analysis?.status === "pending") updateAnalysisStatus(); }, 1000);
+window.addEventListener("hashchange", () => showPage());
 setInterval(async () => {
   if (!state || pollBusy || pendingWrites || consentUpdateInProgress || document.hidden) return;
   pollBusy = true; const actionVersion = mutationVersion;
@@ -1268,7 +1074,8 @@ setInterval(async () => {
 async function initialize() {
   updateConsentControls();
   try {
-    applyState(await api("/api/commerce/state")); renderInventory(); renderDrops(document.querySelector("#discover-drops"), state.products, true);
+    applyState(await api("/api/commerce/state"));
+    renderInventory();
     updateConsentControls(); notify(""); showPage();
   } catch (problem) { notify(`Could not load the catalogue: ${problem.message} Refresh the page later.`); }
 }

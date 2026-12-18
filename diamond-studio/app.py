@@ -320,6 +320,17 @@ def commerce_dashboard():
     return commerce_action(lambda db, _client: commerce.dashboard(db))
 
 
+@app.get("/api/commerce/stock")
+def commerce_stock():
+    """Aggregate Stock Control view for the supplier floor. No shop identity is returned."""
+    try:
+        with commerce.connect(app.config["COMMERCE_DB"]) as db:
+            return jsonify(commerce.stock_control(db))
+    except sqlite3.Error:
+        app.logger.exception("GEMDROP stock view failed")
+        return jsonify(error="Shared data is not available now. Try again later."), 503
+
+
 @app.post("/api/commerce/reset")
 def commerce_reset():
     def action(db, client):
