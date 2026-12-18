@@ -8,8 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="/style.css?v=42">
-  <script defer src="/app.js?v=42"></script>
+  <link rel="stylesheet" href="/style.css?v=43">
+  <script defer src="/app.js?v=43"></script>
 </head>
 <body data-reservations="visible" data-look="clean">
   <header class="header">
@@ -45,7 +45,7 @@
             <figcaption class="hero-caption"><span>LOT-002 · Blue Mood Ring</span><span>Sample lot photo · DEMO DATA</span></figcaption>
           </figure>
           <div class="hero-strip">
-            <div><strong>9</strong><span>sample lots</span></div><div><strong>6</strong><span>units in each sample minimum order</span></div><div><strong>1</strong><span>reservation joins the shared lot</span></div>
+            <div><strong>13</strong><span>sample lots from 3 sample suppliers</span></div><div><strong>6</strong><span>units in each sample minimum order</span></div><div><strong>1</strong><span>reservation joins the shared lot</span></div>
           </div>
         </div>
       </div>
@@ -69,6 +69,26 @@
       </div>
       <div id="browse-wall" class="lot-wall"></div>
       <p id="browse-empty" class="product-empty" hidden>No lot passes these filters. Clear a filter to see more sample stock.</p>
+      <section class="retailer-intel" id="retailer-clusters-wrap" aria-labelledby="retailer-clusters-title">
+        <div class="block-head"><span class="eyebrow">DEMAND INTELLIGENCE / RETAILER VIEW</span><h2 id="retailer-clusters-title">What retailers are looking for.</h2><small class="muted">GEMDROP groups related products from recorded views, likes, saves, reservations and product requests. A suggested alternative needs your explicit approval. Approval never moves a reservation.</small></div>
+        <div id="retailer-clusters" class="cluster-grid"></div>
+        <p id="retailer-cluster-empty" class="catalog-note" hidden>No verified demand cluster is available yet. A supplier can analyse the market in the Supplier Dashboard.</p>
+      </section>
+      <section class="retailer-request" aria-labelledby="request-title">
+        <div class="block-head"><span class="eyebrow">UNMET DEMAND</span><h2 id="request-title">Request a design not in stock.</h2><small class="muted">Your request goes to the demand analysis as an explicit request. It does not create a reservation or a purchase.</small></div>
+        <details class="tool-block"><summary>Describe the design you want</summary>
+          <form id="request-form" class="request-form">
+            <label>Requested category<select name="requested_category"><option value="earrings">Earrings</option><option value="ring">Rings</option><option value="necklace">Necklaces</option><option value="bracelet">Bracelets</option><option value="other">Other jewellery</option></select></label>
+            <label>Design attributes<input name="requested_attributes" maxlength="200" placeholder="rose gold, hoop, minimalist"></label>
+            <label>Target wholesale price (HKD, optional)<input name="target_price" type="number" min="1" max="1000000" step="1"></label>
+            <label>Desired units (optional)<input name="desired_quantity" type="number" min="1" max="100000" step="1"></label>
+            <label class="request-description">Description<textarea name="description" maxlength="300" required placeholder="Describe the design, size and use you need."></textarea></label>
+            <button class="button button-dark" type="submit">Send product request ↗</button>
+          </form>
+          <p id="request-status" role="status"></p>
+        </details>
+        <div id="my-requests" class="request-list"></div>
+      </section>
       <div class="stage-actions"><a class="text-button" href="#moodboard">My Reservations ↗</a></div>
     </section>
 
@@ -135,7 +155,7 @@
             <button type="button" class="studio-nav-item" data-studio-nav="reservations"><span>04</span> Reservations</button>
           </nav>
           <div class="mode-switch"><span class="eyebrow">DEMO MODE</span><div><span class="mode-btn is-active">Supplier</span><a class="mode-btn" href="#home">Retailer / Shop ↗</a></div></div>
-          <p class="catalog-note">Sample catalogue · nine lots · <strong>DEMO DATA</strong>. All numbers come from recorded demo activity only.</p>
+          <p class="catalog-note">Sample catalogue · 13 lots from 3 sample suppliers · <strong>DEMO DATA</strong>. All numbers come from recorded demo activity only.</p>
           <a class="back-link" href="#home">← Retailer desk</a>
         </aside>
         <div class="studio-main">
@@ -145,15 +165,15 @@
             <div class="block-head"><span class="eyebrow">WORKING AREAS</span><h2>Three places to work.</h2></div>
             <div class="area-grid">
               <article class="area-card"><span class="eyebrow">01 / INVENTORY</span><h3>Add and manage wholesale lots.</h3><p>Upload a lot photo, add wholesale terms and let AI help categorise the lot with image tags and style detection.</p><button type="button" class="button button-dark" data-goto-studio="inventory">Open Inventory Lots ↗</button></article>
-              <article class="area-card"><span class="eyebrow">02 / DEMAND INTELLIGENCE</span><h3>See which lots attract retailer interest.</h3><p>Views, likes, saves and reservations are shown as different signals. Lot insights show what is moving.</p><button type="button" class="button button-dark" data-goto-studio="intelligence">Open Demand Intelligence ↗</button></article>
+              <article class="area-card"><span class="eyebrow">02 / MARKET DEMAND &amp; SUPPLY OPPORTUNITIES</span><h3>See demand clusters and compatible supply.</h3><p>Analyse product relationships across suppliers, find demand clusters from recorded retailer signals and review supply opportunities and evidence-backed recommendations.</p><button type="button" class="button button-dark" data-goto-studio="intelligence">Open Demand Intelligence ↗</button></article>
               <article class="area-card"><span class="eyebrow">03 / RESERVATIONS</span><h3>Track collective order progress.</h3><p>See aggregated units reserved per lot, units still needed and the recent reservation activity history.</p><button type="button" class="button button-dark" data-goto-studio="reservations">Open Reservations ↗</button></article>
             </div>
           </section>
 
           <section class="studio-section" id="studio-inventory" data-studio-section="inventory" hidden>
-            <div class="section-heading"><div><div class="eyebrow">SUPPLIER / INVENTORY LOTS</div><h1>Inventory lots.</h1><p>Add and manage existing wholesale lots. AI helps categorise each lot from its photo with image tags and style detection. Sample inventory is labelled DEMO DATA.</p></div></div>
+            <div class="section-heading"><div><div class="eyebrow">SUPPLIER / INVENTORY LOTS</div><h1>Inventory lots.</h1><p>Add and manage wholesale lots for a sample supplier. One AI call reads each uploaded photo to extract structured product intelligence: style, shape, visible colour, texture, scale and occasion. Supplier-provided facts stay separate from AI attributes. Sample inventory is labelled DEMO DATA.</p></div></div>
             <details class="tool-block" open><summary>Add a lot from a photo</summary>
-              <form id="upload-form" class="upload-form"><p>Upload a lot photo and its wholesale terms. One model call reads the photo and adds AI-generated image tags and detected jewellery style. Then the lot joins the inventory list. Nothing is added if the tag check fails. Without an API key this shows an honest error.</p><div class="upload-fields"><label>Lot photo<input name="image" type="file" accept="image/jpeg,image/png,image/webp" required></label><label>Lot name<input name="name" maxlength="60" placeholder="New stock item" required></label><label>Wholesale price per unit (HKD)<input name="price" type="number" min="1" max="100000" step="1" value="300" required></label><label>Passcode (only if set)<input name="passcode" autocomplete="off"></label></div><button class="button button-dark" type="submit">Upload lot and detect style ↗</button><p id="upload-status" role="status"></p></form>
+              <form id="upload-form" class="upload-form"><p>Upload a lot photo and its wholesale terms. One DeepSeek V4 Flash call reads the photo and returns AI image tags plus structured product intelligence. Visible colour never proves material composition. Nothing is added if the output check fails. Without an API key this shows an honest error.</p><div class="upload-fields"><label>Supplier<select name="supplier_id"><option value="supplier-a">Supplier A · Aurum Sample Traders</option><option value="supplier-b">Supplier B · Lumen Sample Supply</option><option value="supplier-c">Supplier C · Meridian Sample Supply</option></select></label><label>Lot photo<input name="image" type="file" accept="image/jpeg,image/png,image/webp" required></label><label>Lot name<input name="name" maxlength="60" placeholder="New stock item" required></label><label>Wholesale price per unit (HKD)<input name="price" type="number" min="1" max="100000" step="1" value="300" required></label><label>Available stock (units)<input name="stock_quantity" type="number" min="1" max="100000" step="1" value="60" required></label><label>Minimum order (units)<input name="moq" type="number" min="3" max="1000" step="1" value="6" required></label><label class="upload-description">Supplier description<textarea name="description" maxlength="300" placeholder="Material claim, size or use given by the supplier."></textarea></label><label>Passcode (only if set)<input name="passcode" autocomplete="off"></label></div><button class="button button-dark" type="submit">Upload lot and extract product intelligence ↗</button><p id="upload-status" role="status"></p></form>
             </details>
             <details class="ai-panel"><summary>AI image tags and style detection (optional)</summary><p>Grouping uses fixed sample tags by default. Choose 1–9 lots and let a model read the visible style, colour, outline and occasion. These are AI-generated image tags, not a material test. They do not change sample prices or themes.</p><label><input type="checkbox" data-ai-consent="stock">I agree that the chosen sample images and lot IDs go to a large language model. No customer photo or personal data is sent.</label><button class="button button-dark" type="button" data-ai="stock">Generate AI image tags ↗</button><p id="ai-stock-status" role="status"></p><pre id="ai-stock-result"></pre></details>
             <div class="inventory-layout">
@@ -167,7 +187,27 @@
           </section>
 
           <section class="studio-section" id="studio-intelligence" data-studio-section="intelligence" hidden>
-            <div class="section-heading"><div><div class="eyebrow">SUPPLIER / DEMAND INTELLIGENCE</div><h1>Demand intelligence.</h1><p>Understand which lots are attracting retailer interest. Views, likes, saves and reservations are different signals and stay separate. Never read a view or a like as a purchase.</p></div></div>
+            <div class="section-heading"><div><div class="eyebrow">SUPPLIER / DEMAND INTELLIGENCE</div><h1>Demand intelligence.</h1><p>Understand market demand across suppliers. DeepSeek V4 Flash interprets product relationships and fragmented retailer signals. The backend verifies every count, reservation and MOQ value. Views, likes, saves and reservations stay separate and never mean a purchase.</p></div></div>
+            <div class="intel-toolbar">
+              <button id="analyse-relationships" class="button button-outline" type="button">1 · Analyse product relationships</button>
+              <button id="analyse-clusters" class="button button-outline" type="button">2 · Find demand clusters</button>
+              <button id="analyse-opportunities" class="button button-outline" type="button">3 · Find supply opportunities</button>
+              <button id="analyse-insights" class="button button-dark" type="button">4 · Generate supplier insights</button>
+              <button id="load-demo-scenario" class="text-button" type="button">Load demo scenario</button>
+              <label class="intel-refresh"><input id="intel-refresh" type="checkbox">Refresh cached analysis</label>
+            </div>
+            <p id="intel-status" class="intel-status" role="status"></p>
+            <div class="block-head"><span class="eyebrow">MARKET DEMAND OVERVIEW</span><h2>Verified market signals.</h2><small class="muted">DEMO DATA. Counts come from recorded events, reservations and requests in the current observation window.</small></div>
+            <div id="market-overview" class="kpi-grid"></div>
+            <div class="block-head"><span class="eyebrow">MARKET DEMAND</span><h2>Demand clusters across suppliers.</h2><small class="muted">AI proposes the grouping. The backend checks product IDs and recalculates all counts.</small></div>
+            <div id="demand-clusters" class="cluster-grid"></div>
+            <p id="demand-clusters-empty" class="catalog-note">No verified demand cluster yet. Load the demo scenario, then run steps 1 to 4.</p>
+            <details class="tool-block" id="relationships-details"><summary>Product relationship evidence (AI estimates)</summary><p class="catalog-note">Similarity scores are model estimates, not objective measurements and not purchasing approval. Related products are not interchangeable.</p><div id="relationship-list" class="relationship-list"></div></details>
+            <div class="block-head"><span class="eyebrow">SUPPLY OPPORTUNITIES</span><h2>Compatible supply and MOQ progress.</h2><small class="muted">Stock, MOQ, confirmed reservations and remaining units are calculated by the backend. Incompatible products are marked and never treated as substitutes.</small></div>
+            <div id="supply-opportunities" class="opportunity-list"></div>
+            <p id="supply-opportunities-empty" class="catalog-note">No supply opportunities yet. Run steps 2 and 3 after loading the demo scenario.</p>
+            <div class="block-head"><span class="eyebrow">SUPPLIER RECOMMENDATIONS</span><h2>Evidence-backed next steps.</h2><small class="muted">AI wording is checked against the verified records. A save or view is not a confirmed purchase.</small></div>
+            <div id="supplier-insights" class="insight-panel"><p class="catalog-note">No supplier insight yet. Run step 4 after analysing clusters and supply opportunities.</p></div>
             <section class="demand-detected-wrap" aria-labelledby="demand-detected-title">
               <div class="block-head"><span class="eyebrow">DEMAND DETECTED</span><h2 id="demand-detected-title">Which lots are getting attention.</h2></div>
               <div id="demand-detected" class="demand-detected"></div>

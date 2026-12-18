@@ -25,7 +25,9 @@
     "texture": "smooth",
     "expected_bestseller": false,
     "lot_id": "LOT-001",
-    "stock_quantity": 60
+    "stock_quantity": 60,
+    "supplier_id": "supplier-a",
+    "subcategory": "stacking rings"
   },
   {
     "id": "design-2",
@@ -56,7 +58,9 @@
     "texture": "organic",
     "expected_bestseller": false,
     "lot_id": "LOT-002",
-    "stock_quantity": 48
+    "stock_quantity": 48,
+    "supplier_id": "supplier-b",
+    "subcategory": "statement rings"
   },
   {
     "id": "design-3",
@@ -87,7 +91,9 @@
     "texture": "organic",
     "expected_bestseller": true,
     "lot_id": "LOT-003",
-    "stock_quantity": 120
+    "stock_quantity": 120,
+    "supplier_id": "supplier-c",
+    "subcategory": "statement rings"
   },
   {
     "id": "design-4",
@@ -118,7 +124,9 @@
     "texture": "geometric",
     "expected_bestseller": true,
     "lot_id": "LOT-004",
-    "stock_quantity": 36
+    "stock_quantity": 36,
+    "supplier_id": "supplier-a",
+    "subcategory": "signet rings"
   },
   {
     "id": "design-5",
@@ -146,7 +154,9 @@
     "texture": "organic",
     "expected_bestseller": false,
     "lot_id": "LOT-005",
-    "stock_quantity": 84
+    "stock_quantity": 84,
+    "supplier_id": "supplier-b",
+    "subcategory": "pendant necklaces"
   },
   {
     "id": "design-6",
@@ -174,7 +184,9 @@
     "texture": "smooth",
     "expected_bestseller": false,
     "lot_id": "LOT-006",
-    "stock_quantity": 150
+    "stock_quantity": 150,
+    "supplier_id": "supplier-a",
+    "subcategory": "hoop earrings"
   },
   {
     "id": "design-7",
@@ -202,7 +214,9 @@
     "texture": "organic",
     "expected_bestseller": false,
     "lot_id": "LOT-007",
-    "stock_quantity": 72
+    "stock_quantity": 72,
+    "supplier_id": "supplier-b",
+    "subcategory": "beaded bracelets"
   },
   {
     "id": "design-8",
@@ -230,7 +244,9 @@
     "texture": "organic",
     "expected_bestseller": true,
     "lot_id": "LOT-008",
-    "stock_quantity": 90
+    "stock_quantity": 90,
+    "supplier_id": "supplier-c",
+    "subcategory": "pendant necklaces"
   },
   {
     "id": "design-9",
@@ -259,6 +275,138 @@
     "texture": "organic",
     "expected_bestseller": false,
     "lot_id": "LOT-009",
-    "stock_quantity": 42
+    "stock_quantity": 42,
+    "supplier_id": "supplier-c",
+    "subcategory": "statement earrings"
+  },
+  {
+    "id": "design-10",
+    "category": "earrings",
+    "subcategory": "stud earrings",
+    "supplier_id": "supplier-b",
+    "name": "Diamond Stud Earrings",
+    "english": "DIAMOND STUD EARRINGS",
+    "price": 260,
+    "image": "/assets/jewelry/diamond-studs.webp",
+    "description": "Two small round clear stones in a simple silver-colour four-claw setting.",
+    "audience": "For a light, simple everyday stud.",
+    "styles": [
+      "minimal"
+    ],
+    "occasions": [
+      "daily",
+      "special"
+    ],
+    "metals": [
+      "silver"
+    ],
+    "scales": [
+      "delicate"
+    ],
+    "shapes": [
+      "round"
+    ],
+    "texture": "geometric",
+    "expected_bestseller": false,
+    "lot_id": "LOT-010",
+    "stock_quantity": 120
+  },
+  {
+    "id": "design-11",
+    "category": "earrings",
+    "subcategory": "drop earrings",
+    "supplier_id": "supplier-c",
+    "name": "Diamond Drop Earrings",
+    "english": "DIAMOND DROP EARRINGS",
+    "price": 380,
+    "image": "/assets/jewelry/diamond-drops.webp",
+    "description": "Three round clear stones in a vertical drop on a fine silver-colour line.",
+    "audience": "For a delicate drop with movement.",
+    "styles": [
+      "romantic",
+      "minimal"
+    ],
+    "occasions": [
+      "special",
+      "social"
+    ],
+    "metals": [
+      "silver"
+    ],
+    "scales": [
+      "delicate"
+    ],
+    "shapes": [
+      "linear",
+      "drop"
+    ],
+    "texture": "geometric",
+    "expected_bestseller": true,
+    "lot_id": "LOT-011",
+    "stock_quantity": 90
+  },
+  {
+    "id": "design-12",
+    "category": "necklace",
+    "subcategory": "pendant necklaces",
+    "supplier_id": "supplier-a",
+    "name": "Rose Halo Pendant",
+    "english": "ROSE HALO PENDANT",
+    "price": 340,
+    "image": "/assets/jewelry/halo-necklace.webp",
+    "description": "A round clear stone inside a rose-colour halo on a fine rose-colour chain.",
+    "audience": "For a soft rose-tone pendant with a clear centre.",
+    "styles": [
+      "romantic",
+      "minimal"
+    ],
+    "occasions": [
+      "daily",
+      "special"
+    ],
+    "metals": [
+      "rose"
+    ],
+    "scales": [
+      "delicate"
+    ],
+    "shapes": [
+      "round"
+    ],
+    "texture": "smooth",
+    "expected_bestseller": false,
+    "lot_id": "LOT-012",
+    "stock_quantity": 75
+  },
+  {
+    "id": "design-13",
+    "category": "ring",
+    "subcategory": "halo rings",
+    "supplier_id": "supplier-b",
+    "name": "Rose Halo Ring",
+    "english": "ROSE HALO RING",
+    "price": 400,
+    "image": "/assets/jewelry/rose-halo-ring.webp",
+    "description": "A round clear stone in a rose-colour halo on a slim rose-colour band.",
+    "audience": "For a rose-tone halo with a balanced band.",
+    "styles": [
+      "romantic"
+    ],
+    "occasions": [
+      "special"
+    ],
+    "metals": [
+      "rose"
+    ],
+    "scales": [
+      "balanced"
+    ],
+    "shapes": [
+      "round"
+    ],
+    "texture": "smooth",
+    "expected_bestseller": false,
+    "lot_id": "LOT-013",
+    "stock_quantity": 60
   }
 ]

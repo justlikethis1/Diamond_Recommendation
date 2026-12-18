@@ -45,7 +45,7 @@ class CommerceTests(unittest.TestCase):
 
     def test_zero_start_and_missing_consent(self):
         state = self.state()
-        self.assertEqual(len(state["products"]), 9)
+        self.assertEqual(len(state["products"]), 13)
         self.assertFalse(state["consent"])
         self.assertTrue(all(item["quantity"] == 0 for item in state["products"]))
         result = self.post("reserve", {"product_id": state["products"][0]["id"], "active": True})
@@ -55,7 +55,7 @@ class CommerceTests(unittest.TestCase):
 
     def test_fashion_catalogue_uses_hkd_sample_prices_and_includes_bracelets(self):
         products = self.state()["products"]
-        self.assertEqual(len(products), 9)
+        self.assertEqual(len(products), 13)
         self.assertTrue(all(200 <= item["price"] <= 400 for item in products))
         self.assertTrue(all(isinstance(item["price"], int) for item in products))
         self.assertEqual([tier["quantity"] for tier in products[0]["tiers"]], [2, 4, 6])
@@ -65,7 +65,8 @@ class CommerceTests(unittest.TestCase):
         self.assertNotIn("discount", " ".join(product_labels).lower())
         self.assertEqual(products[0]["case_size"], 6)
         self.assertEqual({item["category"] for item in products}, {"ring", "necklace", "earrings", "bracelet"})
-        self.assertTrue(all(item["image"].startswith("/assets/jewelry/pexels-") for item in products))
+        self.assertTrue(all(item["image"].startswith("/assets/jewelry/") for item in products))
+        self.assertTrue(all((app.ROOT / item["image"].lstrip("/")).exists() for item in products))
 
     def test_origin_and_invalid_payload_rejected(self):
         response = self.client.post("/api/commerce/consent", json={"accepted": True}, base_url=URL)
@@ -118,6 +119,9 @@ class CommerceTests(unittest.TestCase):
         product = self.state()["products"][0]
         self.assertEqual(product["quantity"], 2)
         self.assertEqual(product["current_price"], product["tiers"][0]["price"])
+        dashboard_item = next(item for item in self.client.get("/api/commerce/dashboard", base_url=URL).json["products"] if item["id"] == product["id"])
+        self.assertEqual(dashboard_item["current_price"], product["current_price"])
+        self.assertNotEqual(dashboard_item["current_price"], initial["price"])
         self.assertTrue(self.state(second)["products"][0]["reserved"])
         self.post("reserve", {**first_signal, "active": False})
         product = self.state()["products"][0]
@@ -171,7 +175,7 @@ class CommerceTests(unittest.TestCase):
         reset = self.post("reset", {"confirm": True}).json
         self.assertGreater(reset["revision"], before["revision"])
         self.assertTrue(reset["consent"])
-        self.assertEqual(len(reset["products"]), 9)
+        self.assertEqual(len(reset["products"]), 13)
         self.assertTrue(all(item["quantity"] == 0 for item in reset["products"]))
         self.assertTrue(all(item["shown"] == 0 for item in self.client.get("/api/commerce/dashboard", base_url=URL).json["products"]))
 
@@ -200,7 +204,7 @@ class CommerceTests(unittest.TestCase):
         written = Path(app.ROOT) / "assets" / "jewelry" / f"{identifier}.jpg"
         try:
             state = self.state()
-            self.assertEqual(len(state["products"]), 10)
+            self.assertEqual(len(state["products"]), 14)
             added = next(item for item in state["products"] if item["id"] == identifier)
             self.assertEqual((added["price"], added["category"], added["styles"]), (450, "ring", ["bold"]))
             self.assertEqual((added["case_size"], [tier["price"] for tier in added["tiers"]]), (6, [360, 292, 225]))
@@ -217,7 +221,7 @@ class CommerceTests(unittest.TestCase):
         self.assertEqual(self.upload(price="0").status_code, 400)
         with patch.dict("os.environ", {"DEEPSEEK_API_KEY": ""}):
             self.assertEqual(self.upload().status_code, 503)
-        self.assertEqual(len(self.state()["products"]), 9)
+        self.assertEqual(len(self.state()["products"]), 13)
 
     @patch("app.deepseek_json")
     def test_stock_ai_is_structured_and_sends_only_sample_images(self, model):
@@ -315,13 +319,13 @@ class CommerceTests(unittest.TestCase):
             model.side_effect = TimeoutError("test timeout")
             response = self.ai("stock", {"ids": identifiers})
         self.assertEqual((response.status_code, response.json["code"]), (504, "ANALYSIS_TIMEOUT"))
-        self.assertEqual(len(self.state()["products"]), 9)
+        self.assertEqual(len(self.state()["products"]), 13)
         self.assertTrue(all(item["quantity"] == 0 for item in self.state()["products"]))
 
     def test_drop_timing_waits_without_data(self):
         drops = self.client.get("/api/commerce/drops", base_url=URL).json
         self.assertEqual(drops["window_hours"], 48)
-        self.assertEqual(len(drops["products"]), 9)
+        self.assertEqual(len(drops["products"]), 13)
         self.assertTrue(all(item["decision"] == "wait" for item in drops["products"]))
         self.assertIn("0 of 8", drops["products"][0]["reason"])
 

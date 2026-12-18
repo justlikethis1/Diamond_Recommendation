@@ -26,6 +26,8 @@ let lastStock = null;
 let insightProductId = null;
 let stockRequestVersion = 0;
 const aiStockTags = {};
+const inventoryUnchecked = new Set();
+let inventoryDefaultsApplied = false;
 const aiCache = new Map();
 const aiPending = new Map();
 
@@ -227,19 +229,23 @@ function stockLot(product) { return lastStock?.lots?.find((lot) => lot.id === pr
 function renderInventory() {
   const box = document.querySelector("#inventory-products"); if (!box || !state) return;
   document.querySelector("#inventory-count").textContent = `Inventory / ${state.products.length} lots`;
+  if (!inventoryDefaultsApplied && state.products.length) {
+    state.products.slice(9).forEach((product) => inventoryUnchecked.add(product.id));
+    inventoryDefaultsApplied = true;
+  }
   box.replaceChildren(...state.products.map((product) => {
     const info = stockLot(product);
     const [statusKey, statusLabel] = info ? [info.status, supplierStatus(info.status, info.status_label)] : buyerStatus(product);
     const item = document.createElement("label"); item.className = "inventory-item lot-card"; item.dataset.productId = product.id;
     item.innerHTML = '<input type="checkbox" checked><img alt=""><div class="inventory-body"><span class="mono lot-code"></span><span class="lot-name"></span><small class="lot-tags"></small><div class="lot-meta"><span class="mono lot-stock"></span><span class="mono lot-target"></span><span class="mono lot-price"></span></div><div class="case-bar"><i></i></div><div class="lot-status-row"><small class="mono lot-reserved"></small></div></div>';
-    const input = item.querySelector("input"); input.value = product.id;
+    const input = item.querySelector("input"); input.value = product.id; input.checked = !inventoryUnchecked.has(product.id);
     const image = item.querySelector("img"); image.src = product.image; image.alt = product.name;
     item.querySelector(".lot-code").textContent = lotCode(product);
     item.querySelector(".lot-name").textContent = product.name;
     item.querySelector(".lot-tags").textContent = `${categories[product.category] || product.category} · ${styles[product.styles?.[0]] || "—"} · ${product.metals?.map((value) => metals[value] || value).join(" / ") || "—"}`;
     item.querySelector(".lot-stock").textContent = info && info.stock_quantity !== null ? `Available stock ${info.stock_quantity} units` : "Available stock: Data required";
     item.querySelector(".lot-target").textContent = `Minimum order ${product.case_size} units`;
-    item.querySelector(".lot-price").textContent = `${money(product.price)} per unit (sample)`;
+    item.querySelector(".lot-price").textContent = `${money(product.current_price ?? product.price)} per unit (sample)`;
     const units = info ? info.reserved_units : product.quantity;
     item.querySelector(".case-bar i").style.width = `${Math.min(100, units / product.case_size * 100)}%`;
     item.querySelector(".lot-reserved").textContent = `${units} of ${product.case_size} units reserved`;
@@ -296,7 +302,7 @@ function renderBrowseWall() {
     card.querySelector(".lot-code").textContent = lotCode(product);
     card.querySelector(".lot-name").textContent = product.name;
     card.querySelector(".lot-tags").textContent = `${categories[product.category] || product.category} · ${(product.styles || []).map((value) => styles[value] || value).join(" / ")} · ${(product.metals || []).map((value) => metals[value] || value).join(" / ")}`;
-    card.querySelector(".lot-price").textContent = money(product.price);
+    card.querySelector(".lot-price").textContent = money(product.current_price ?? product.price);
     card.querySelector(".lot-target").textContent = `${product.case_size} units`;
     card.querySelector(".lot-stock").textContent = info && info.stock_quantity !== null ? `${info.stock_quantity} units` : "Data required";
     card.querySelector(".case-bar i").style.width = `${pct}%`;
@@ -320,7 +326,7 @@ function openLot(product) {
   reportReady = true;
   renderSelection([{ ...product, reasons: ["Opened from Browse Lots", "Wholesale sample lot"] }]);
   document.querySelector("#recommendation-title").textContent = `${lotCode(product)} · ${product.name}`;
-  document.querySelector("#recommendation-summary").textContent = `${categories[product.category] || product.category} · ${money(product.price)} per wholesale unit (sample) · minimum order ${product.case_size} units shared across retailers. Reserve units to join this lot.`;
+  document.querySelector("#recommendation-summary").textContent = `${categories[product.category] || product.category} · ${money(product.current_price ?? product.price)} per wholesale unit (sample) · minimum order ${product.case_size} units shared across retailers. Reserve units to join this lot.`;
   location.hash = "recommendations";
 }
 function applyState(next) {
@@ -393,9 +399,11 @@ function showPage() {
   updateProductControls(); updateAIViews();
   if (page === "inventory") {
     refreshDashboard();
+    loadSupplierIntelligence();
     showStudioSection("overview");
   } else if (page === "discover" || page === "recommendations") {
     loadStock();
+    if (state.consent) loadRetailerClusters();
   }
   const heading = document.querySelector(`[data-page="${page}"] h1`);
   if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
@@ -501,7 +509,7 @@ function updateProductControls() {
   if (product) {
     if (cards[index]) {
       const card = cards[index];
-      const price = card.querySelector(".product-bottom strong"); if (price) price.textContent = money(product.price);
+      const price = card.querySelector(".product-bottom strong"); if (price) price.textContent = money(product.current_price ?? product.price);
       const [cardStatus, cardStatusLabel] = buyerLotStatus(stockLot(product), product);
       card.dataset.status = cardStatus;
       const cardReserved = card.querySelector(".lot-reserved"); if (cardReserved) cardReserved.textContent = `${product.quantity} of ${product.case_size}`;
@@ -538,7 +546,7 @@ function renderSelection(items) {
     card.querySelector(".case-bar i").style.width = `${Math.min(100, 100 * units / product.case_size)}%`;
     card.querySelector(".design-description").textContent = product.description; card.querySelector(".design-audience").textContent = product.audience;
     card.querySelector(".product-reason").textContent = `Match reason: ${product.reasons.join(", ")}`;
-    card.querySelector(".product-bottom strong").textContent = money(product.price);
+    card.querySelector(".product-bottom strong").textContent = money(product.current_price ?? product.price);
     card.querySelector(".product-bottom span").textContent = "Wholesale per unit (sample)";
     card.dataset.status = statusKey;
     return card;
@@ -922,12 +930,18 @@ document.querySelector("#reserve-product").addEventListener("click", async () =>
   finally { busy = false; updateProductControls(); }
 });
 document.querySelector("#inventory-select-all").addEventListener("click", () => {
-  const inputs = [...document.querySelectorAll("#inventory-products input")]; const checked = !inputs.every((input) => input.checked);
-  inputs.forEach((input, index) => { input.checked = checked && index < 9; }); document.querySelector("#inventory-output").hidden = true; document.querySelector("#inventory-error").textContent = "";
-  document.querySelector("#ai-stock-status").textContent = checked && inputs.length > 9 ? "Select all ticks the first 9 designs, because the model reads up to 9 at one time." : "";
+  const inputs = [...document.querySelectorAll("#inventory-products input")]; const anyChecked = inputs.some((input) => input.checked);
+  inputs.forEach((input, index) => {
+    input.checked = !anyChecked && index < 9;
+    if (input.checked) inventoryUnchecked.delete(input.value); else inventoryUnchecked.add(input.value);
+  });
+  document.querySelector("#inventory-output").hidden = true; document.querySelector("#inventory-error").textContent = "";
+  document.querySelector("#ai-stock-status").textContent = !anyChecked && inputs.length > 9 ? "Select all ticks the first 9 designs, because the model reads up to 9 at one time." : "";
   updateAIViews();
 });
-document.querySelector("#inventory-products").addEventListener("change", () => {
+document.querySelector("#inventory-products").addEventListener("change", (event) => {
+  const input = event.target.closest('input[type="checkbox"]');
+  if (input) { if (input.checked) inventoryUnchecked.delete(input.value); else inventoryUnchecked.add(input.value); }
   document.querySelector("#inventory-output").hidden = true; document.querySelector("#inventory-error").textContent = ""; updateAIViews();
 });
 function aiSnapshot(kind) {
@@ -1088,10 +1102,12 @@ document.querySelector("#upload-form").addEventListener("submit", async (event) 
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(typeof result?.error === "string" ? result.error : `Upload failed (HTTP ${response.status}).`);
     const product = result.product;
-    status.textContent = `“${product.name}” is added to inventory lots. AI-generated image tags and detected style: ${styles[product.styles[0]]} · ${metals[product.metals[0]]} · ${occasions[product.occasions[0]]}.`;
+    const aiNote = result.intelligence?.visual_description ? ` Structured product intelligence saved: ${result.intelligence.visual_description}` : " The photo call did not return structured product intelligence.";
+    status.textContent = `“${product.name}” is added to inventory lots. AI-generated image tags and detected style: ${styles[product.styles[0]]} · ${metals[product.metals[0]]} · ${occasions[product.occasions[0]]}.${aiNote}`;
     form.reset();
     applyState(await api("/api/commerce/state"));
     await refreshDashboard();
+    await loadSupplierIntelligence();
   } catch (problem) {
     status.textContent = `Upload not finished: ${problem.message}`;
   } finally { button.disabled = false; }
@@ -1099,11 +1115,339 @@ document.querySelector("#upload-form").addEventListener("submit", async (event) 
 document.querySelector("#reset-demo").addEventListener("click", async (event) => {
   const button = event.currentTarget; button.disabled = true;
   try {
-    applyState(await api("/api/commerce/reset", { confirm: true })); exposure = null; lastStock = null;
-    await refreshDashboard(); notify("Demo data is reset.");
+    applyState(await api("/api/commerce/reset", { confirm: true })); exposure = null; lastStock = null; lastIntelligence = null;
+    await refreshDashboard(); await loadSupplierIntelligence(); await loadRetailerClusters(); notify("Demo data is reset.");
   } catch (problem) { notify(`Reset failed: ${problem.message}`); }
   finally { button.disabled = false; }
 });
+let lastIntelligence = null;
+let ownRequestsCache = [];
+
+function child(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
+}
+
+function listBlock(className, items) {
+  const list = child("ul", className);
+  (items || []).forEach((item) => list.append(child("li", null, item)));
+  return list;
+}
+
+function clusterCompatibilityLabel(value) {
+  return ({ similar: "Similar product", related: "Related product", potential_alternative: "Potential alternative", compatible: "Compatible supply", incompatible: "Incompatible — not a substitute", not_suitable: "Not suitable" })[value] || "Not assessed";
+}
+
+function productProgressLabel(product) {
+  const units = product.confirmed_units ?? 0;
+  const moq = product.moq ?? 0;
+  const left = Math.max(0, moq - units);
+  return units >= moq && moq ? `Minimum order reached: ${units} of ${moq} units reserved` : `${units} of ${moq} units reserved · ${left} more unit${left === 1 ? "" : "s"} needed`;
+}
+
+function renderClusterCard(cluster, retailerMode) {
+  const card = child("article", "cluster-card");
+  const head = child("div", "cluster-head");
+  const titleWrap = child("div");
+  titleWrap.append(child("span", "eyebrow", "DEMAND CLUSTER"));
+  titleWrap.append(child("h3", null, cluster.name));
+  head.append(titleWrap, statusChip(cluster.confidence === "high" ? "activated" : cluster.confidence === "low" ? "new" : "building", `AI confidence: ${cluster.confidence}`));
+  card.append(head);
+  const chars = child("div", "tag-row");
+  (cluster.characteristics || []).forEach((item) => chars.append(child("span", "tag-chip", item)));
+  card.append(chars);
+  const summary = cluster.signal_summary || {};
+  const stats = child("div", "cluster-stats");
+  [["Retailers", cluster.retailer_count], ["Views", summary.views || 0], ["Likes", summary.likes || 0],
+   ["Saves", summary.saves || 0], ["Reservations", `${summary.reservations || 0} retailer${summary.reservations === 1 ? "" : "s"}`],
+   ["Units reserved", summary.reserved_units || 0], ["Explicit requests", summary.unmet_requests || 0]].forEach(([label, value]) => {
+    const stat = child("div", "cluster-stat");
+    stat.append(child("strong", "mono", value), child("span", null, label));
+    stats.append(stat);
+  });
+  card.append(stats);
+  card.append(child("small", "cluster-suppliers", `Suppliers: ${(cluster.suppliers || []).join(", ") || "—"} · Signal types stay separate; views, likes and saves are not orders.`));
+  const productList = child("div", "cluster-products");
+  (cluster.products || []).forEach((product) => {
+    const box = child("article", "cluster-product");
+    box.dataset.productId = product.id;
+    const image = child("img"); image.src = product.image; image.alt = product.name; image.loading = "lazy";
+    const body = child("div", "cluster-product-body");
+    const top = child("div", "cluster-product-top");
+    top.append(child("span", "mono lot-code", product.lot_id), child("strong", null, product.name));
+    body.append(top);
+    body.append(child("small", "muted", `${product.supplier_name} · ${categories[product.category] || product.category} · ${money(product.price)} per unit (sample)`));
+    body.append(child("small", "mono", `Available stock: ${product.available_quantity === null || product.available_quantity === undefined ? "Data required" : `${product.available_quantity} units`} · Minimum order: ${product.moq} units`));
+    const progress = child("div", "cluster-progress");
+    const pct = product.moq ? Math.min(100, Math.round(100 * (product.confirmed_units || 0) / product.moq)) : 0;
+    const bar = child("div", "case-bar"); const fill = child("i"); fill.style.width = `${pct}%`; bar.append(fill);
+    progress.append(bar, child("small", "mono", productProgressLabel(product)));
+    body.append(progress);
+    const relation = product.relationship;
+    const relationshipLine = child("p", "cluster-relationship", relation
+      ? `${clusterCompatibilityLabel(relation.relationship)} · similarity ${Math.round((relation.similarity_score || 0) * 100)}% (model estimate). ${relation.explanation}`
+      : "No product relationship estimate stored for this pair yet. Treat it as related supply until the model assesses it.");
+    body.append(relationshipLine);
+    if (retailerMode) {
+      const incompatible = relation && relation.relationship === "incompatible";
+      const actions = child("div", "cluster-approval");
+      if (product.my_approval) {
+        actions.append(statusChip(product.my_approval.decision === "approved" ? "activated" : "new", product.my_approval.decision === "approved" ? "You approved this alternative" : "You rejected this alternative"));
+        const remove = child("button", "text-button", "Remove my choice");
+        remove.type = "button";
+        remove.addEventListener("click", () => approveAlternative(product.id, "clear", null));
+        actions.append(remove);
+      }
+      if (incompatible) {
+        actions.append(child("small", "muted", "Not a substitute. This product cannot replace the requested design."));
+      } else {
+        ["approved", "rejected"].forEach((decision) => {
+          const button = child("button", decision === "approved" ? "button button-dark" : "text-button", decision === "approved" ? "Approve alternative" : "Reject alternative");
+          button.type = "button";
+          button.addEventListener("click", () => approveAlternative(product.id, decision, ownRequestsCache[0]?.id ?? null));
+          actions.append(button);
+        });
+      }
+      body.append(actions);
+    } else if (product.approved_retailers || product.rejected_retailers) {
+      body.append(child("small", "mono muted", `Retailer alternative approvals: ${product.approved_retailers || 0} approved · ${product.rejected_retailers || 0} rejected`));
+    }
+    box.append(image, body);
+    productList.append(box);
+  });
+  card.append(productList);
+  if ((cluster.requests || []).length) {
+    const requestBox = child("div", "cluster-requests");
+    requestBox.append(child("span", "eyebrow", "EXPLICIT UNMET REQUESTS"));
+    cluster.requests.forEach((request) => {
+      requestBox.append(child("p", null, `${request.requested_category} · ${(request.requested_attributes || []).join(", ") || "no attributes given"}${request.target_price ? ` · target ${money(request.target_price)}` : ""}${request.desired_quantity ? ` · ${request.desired_quantity} units` : ""} — ${request.description}`));
+    });
+    card.append(requestBox);
+  }
+  if ((cluster.evidence || []).length) {
+    const evidence = child("details", "cluster-evidence");
+    evidence.open = true;
+    evidence.append(child("summary", null, "Supporting evidence (backend verified)"));
+    evidence.append(listBlock("evidence-list", cluster.evidence));
+    card.append(evidence);
+  }
+  if ((cluster.limitations || []).length) {
+    const limits = child("details", "cluster-evidence");
+    limits.append(child("summary", null, "Limitations and uncertainty"));
+    limits.append(listBlock("evidence-list", cluster.limitations));
+    card.append(limits);
+  }
+  return card;
+}
+
+function renderSupplierIntelligence() {
+  if (!lastIntelligence) return;
+  const overview = lastIntelligence.market_overview || {};
+  const overviewBox = document.querySelector("#market-overview");
+  if (overviewBox) overviewBox.replaceChildren(
+    metricCard("Active demand clusters", String(overview.active_clusters ?? 0), "Verified clusters from the latest demand analysis"),
+    metricCard("Retailers contributing signals", String(overview.contributing_retailers ?? 0), "Unique sample retailers with a view, like, save, reservation or request"),
+    metricCard("Explicit product requests", String(overview.explicit_requests ?? 0), "Recorded unmet design requests, not orders"),
+    metricCard("Confirmed reservations", String(overview.confirmed_reservations ?? 0), `${overview.reserved_units ?? 0} units reserved · reservations are not payments`),
+    metricCard("Products approaching MOQ", String(overview.products_approaching_moq ?? 0), "50% or more of the minimum order reserved"));
+  const clustersBox = document.querySelector("#demand-clusters");
+  if (clustersBox) {
+    clustersBox.replaceChildren(...(lastIntelligence.clusters || []).map((cluster) => renderClusterCard(cluster, false)));
+    const empty = document.querySelector("#demand-clusters-empty");
+    if (empty) empty.hidden = (lastIntelligence.clusters || []).length > 0;
+  }
+  const relationBox = document.querySelector("#relationship-list");
+  if (relationBox) {
+    const rows = lastIntelligence.relationships || [];
+    if (!rows.length) relationBox.replaceChildren(child("p", "catalog-note", "No product relationship analysis stored yet."));
+    else relationBox.replaceChildren(...rows.map((row) => {
+      const item = child("p", "relationship-row");
+      item.textContent = `${row.product_a_name} ↔ ${row.product_b_name}: ${clusterCompatibilityLabel(row.relationship)} · similarity ${Math.round((row.similarity_score || 0) * 100)}% · ${row.confidence} confidence. ${row.explanation}`;
+      return item;
+    }));
+  }
+  const opportunityBox = document.querySelector("#supply-opportunities");
+  const opportunities = lastIntelligence.opportunities || [];
+  if (opportunityBox) {
+    opportunityBox.replaceChildren(...opportunities.map((item) => renderOpportunityCard(item)));
+    const empty = document.querySelector("#supply-opportunities-empty");
+    if (empty) empty.hidden = opportunities.length > 0;
+  }
+  renderSupplierInsights(lastIntelligence.insights);
+}
+
+function renderOpportunityCard(item) {
+  const card = child("article", `opportunity-card ${item.recommended ? "" : "is-excluded"}`.trim());
+  card.dataset.productId = item.product_id;
+  const image = child("img"); image.src = item.image; image.alt = item.name; image.loading = "lazy";
+  const body = child("div", "opportunity-body");
+  const head = child("div", "cluster-product-top");
+  head.append(child("span", "mono lot-code", item.lot_id), child("strong", null, item.name));
+  const badge = statusChip(item.recommended ? "activated" : "new", clusterCompatibilityLabel(item.compatibility));
+  head.append(badge);
+  body.append(head);
+  body.append(child("small", "muted", `${item.supplier_name} · Cluster: ${item.cluster_name} · ${item.confidence} confidence`));
+  body.append(child("p", "cluster-relationship", item.explanation));
+  const figures = child("div", "opportunity-figures");
+  [["Available stock", item.available_quantity === null || item.available_quantity === undefined ? "Data required" : `${item.available_quantity} units`],
+   ["Minimum order", `${item.moq} units`], ["Confirmed reservations", `${item.confirmed_quantity} units`],
+   ["Remaining to MOQ", `${item.remaining_quantity} units`], ["Interested retailers", item.interested_retailers],
+   ["Approved alternatives", item.approved_retailers]].forEach(([label, value]) => {
+    const figure = child("div"); figure.append(child("span", null, label), child("b", "mono", value)); figures.append(figure);
+  });
+  body.append(figures);
+  body.append(child("p", "catalog-note", item.demand_summary));
+  const statusLine = child("div", "opportunity-actions");
+  const statusLabel = ({ open: "Open opportunity", reservations_started: "Reservations started", approaching_moq: "Approaching MOQ", minimum_reached: "Minimum order reached", not_a_substitute: "Not a substitute" })[item.opportunity_status] || item.opportunity_status;
+  statusLine.append(statusChip(item.opportunity_status === "minimum_reached" ? "activated" : "building", statusLabel));
+  if (item.opportunity_status !== "not_a_substitute") {
+    const reviewed = item.supplier_response === "reviewed";
+    const button = child("button", "text-button", reviewed ? "Reopen opportunity" : "Mark opportunity reviewed");
+    button.type = "button";
+    button.addEventListener("click", () => respondToOpportunity(item.id, reviewed ? "open" : "reviewed"));
+    statusLine.append(button);
+  }
+  body.append(statusLine);
+  card.append(image, body);
+  return card;
+}
+
+function renderSupplierInsights(insights) {
+  const box = document.querySelector("#supplier-insights"); if (!box) return;
+  if (!insights) {
+    box.replaceChildren(child("p", "catalog-note", "No supplier insight yet. Run step 4 after analysing clusters and supply opportunities."));
+    return;
+  }
+  box.replaceChildren();
+  box.append(child("span", "eyebrow", "AI-GENERATED SUPPLIER INSIGHT · EVIDENCE CHECKED"));
+  box.append(child("h3", null, insights.headline));
+  box.append(child("p", "insight-text", insights.insight));
+  if ((insights.supporting_evidence || []).length) {
+    box.append(child("span", "eyebrow", "VERIFIED SUPPORTING EVIDENCE"));
+    box.append(listBlock("evidence-list", insights.supporting_evidence));
+  }
+  if ((insights.opportunities || []).length) box.append(child("p", "insight-action", `Opportunities: ${insights.opportunities.join(" · ")}`));
+  if ((insights.limitations || []).length) box.append(child("p", "catalog-note", `Limitations: ${insights.limitations.join(" ")}`));
+  box.append(child("p", "insight-action", `Recommended next action: ${insights.recommended_next_action}`));
+}
+
+async function loadSupplierIntelligence() {
+  try {
+    const data = await api("/api/commerce/supplier-intelligence");
+    if (!data || !data.market_overview) return;
+    lastIntelligence = data;
+    renderSupplierIntelligence();
+  } catch (problem) {
+    const status = document.querySelector("#intel-status");
+    if (status) status.textContent = `Market intelligence not loaded: ${problem.message}`;
+  }
+}
+
+async function runIntelligence(endpoint, label) {
+  const status = document.querySelector("#intel-status");
+  const refresh = Boolean(document.querySelector("#intel-refresh")?.checked);
+  if (status) status.textContent = `${label}. This can take up to a minute. No numbers change until the output passes validation.`;
+  try {
+    const result = await api(endpoint, { refresh }, 65000);
+    if (status) status.textContent = result.cached
+      ? `${label}: returned the cached valid analysis because the underlying records did not change. Tick refresh to call the model again.`
+      : `${label}: model output passed validation and is saved. ${result.note || ""}`;
+    await loadSupplierIntelligence();
+    if (endpoint !== "/api/ai/product-relationships") await loadRetailerClusters();
+  } catch (problem) {
+    if (status) status.textContent = `${label} not finished: ${problem.message}`;
+  }
+}
+
+async function respondToOpportunity(identifier, action) {
+  try {
+    await api("/api/commerce/supply-opportunities/respond", { opportunity_id: identifier, action });
+    notify(action === "reviewed" ? "Opportunity marked reviewed." : "Opportunity reopened.");
+    await loadSupplierIntelligence();
+  } catch (problem) { notify(problem.message); }
+}
+
+function renderRetailerClusters(data) {
+  const box = document.querySelector("#retailer-clusters"); if (!box) return;
+  const clusters = data?.clusters || [];
+  ownRequestsCache = data?.own_requests || ownRequestsCache;
+  box.replaceChildren(...clusters.map((cluster) => renderClusterCard(cluster, true)));
+  const empty = document.querySelector("#retailer-cluster-empty");
+  if (empty) empty.hidden = clusters.length > 0;
+  const requestBox = document.querySelector("#my-requests");
+  if (requestBox) {
+    const requests = ownRequestsCache || [];
+    if (!requests.length) requestBox.replaceChildren(child("p", "catalog-note", "No product requests from this browser yet."));
+    else requestBox.replaceChildren(...requests.map((request) => child("p", "request-row", `Request #${request.id} · ${request.requested_category} · ${(request.requested_attributes || []).join(", ") || "no attributes"}${request.target_price ? ` · target ${money(request.target_price)}` : ""}${request.desired_quantity ? ` · ${request.desired_quantity} units` : ""} — ${request.description}`)));
+  }
+}
+
+async function loadRetailerClusters() {
+  try {
+    const data = await api("/api/commerce/demand-clusters");
+    renderRetailerClusters(data);
+  } catch (problem) { console.warn("Demand clusters not loaded:", problem.message); }
+}
+
+async function approveAlternative(productId, decision, requestId) {
+  try {
+    const result = await api("/api/commerce/alternatives/approve", { product_id: productId, decision, request_id: requestId });
+    renderRetailerClusters(result);
+    notify(decision === "clear" ? "Alternative choice removed. Your reservation stays on the product you selected." : decision === "approved" ? "Alternative approved. Your reservation stays on the product you selected." : "Alternative rejected. Your reservation stays on the product you selected.");
+    if (currentPage === "inventory") await loadSupplierIntelligence();
+  } catch (problem) { notify(problem.message); }
+}
+
+for (const [identifier, endpoint, label] of [
+  ["analyse-relationships", "/api/ai/product-relationships", "Product relationship analysis"],
+  ["analyse-clusters", "/api/ai/demand-clusters/analyse", "Demand cluster analysis"],
+  ["analyse-opportunities", "/api/ai/supply-opportunities/analyse", "Supply opportunity analysis"],
+  ["analyse-insights", "/api/ai/supplier-insights", "Supplier insight generation"],
+]) {
+  document.querySelector(`#${identifier}`)?.addEventListener("click", () => runIntelligence(endpoint, label));
+}
+
+document.querySelector("#load-demo-scenario")?.addEventListener("click", async (event) => {
+  const button = event.currentTarget, status = document.querySelector("#intel-status");
+  button.disabled = true;
+  if (status) status.textContent = "Loading five sample retailers, sample activity and one unmet request.";
+  try {
+    const result = await api("/api/commerce/demo/scenario", { confirm: true });
+    applyState(result.catalogue); exposure = null; lastStock = null; lastIntelligence = null;
+    await refreshDashboard(); await loadSupplierIntelligence(); await loadRetailerClusters();
+    notify("Demo scenario loaded: 3 sample suppliers, 13 sample lots, 5 sample retailers. DEMO DATA.");
+    if (status) status.textContent = "Demo scenario loaded. Run steps 1 to 4 to analyse the market.";
+  } catch (problem) {
+    if (status) status.textContent = `Demo scenario not loaded: ${problem.message}`;
+  } finally { button.disabled = false; }
+});
+
+document.querySelector("#request-form")?.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget, status = document.querySelector("#request-status");
+  const data = new FormData(form);
+  const payload = {
+    requested_category: String(data.get("requested_category") || "earrings"),
+    requested_attributes: String(data.get("requested_attributes") || "").split(",").map((item) => item.trim()).filter(Boolean),
+    description: String(data.get("description") || "").trim(),
+  };
+  const price = String(data.get("target_price") || "").trim();
+  const quantity = String(data.get("desired_quantity") || "").trim();
+  if (price) payload.target_price = Number(price);
+  if (quantity) payload.desired_quantity = Number(quantity);
+  const button = form.querySelector('button[type="submit"]');
+  button.disabled = true; status.textContent = "Sending your request.";
+  try {
+    await api("/api/commerce/demand-requests", payload);
+    form.reset(); status.textContent = "Request recorded as explicit unmet demand. It is not a reservation or an order.";
+    await loadRetailerClusters();
+    notify("Product request recorded. It joins the demand analysis as explicit unmet demand.");
+  } catch (problem) { status.textContent = `Request not sent: ${problem.message}`; }
+  finally { button.disabled = false; }
+});
+
 window.addEventListener("hashchange", () => showPage());
 setInterval(async () => {
   if (!state || pollBusy || pendingWrites || consentUpdateInProgress || document.hidden) return;
