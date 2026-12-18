@@ -41,9 +41,26 @@ function money(value) { return `HK$${Number(value).toLocaleString("en-US", { max
 function lotCode(product) { return product.lot_id || ("LOT-" + String(product.id).split("-").pop().toUpperCase()); }
 function unitsText(value) { return `${Number(value).toLocaleString("en-US")} unit${Number(value) === 1 ? "" : "s"}`; }
 function buyerStatus(product) {
-  if (product.quantity >= product.case_size) return ["activated", "Threshold reached"];
-  if (product.quantity > 0) return ["building", "Demand building"];
-  return ["stagnant", "Stagnant"];
+  if (product.quantity >= product.case_size) return ["activated", "Minimum reached"];
+  if (product.case_size && product.quantity / product.case_size >= 0.5) return ["building", "Near minimum order"];
+  if (product.quantity > 0) return ["building", "Early interest"];
+  return ["new", "Newly listed"];
+}
+function buyerLotStatus(info, product) {
+  const units = Math.max(info ? info.reserved_units || 0 : 0, product?.quantity || 0);
+  const size = product?.case_size || 0;
+  if (size && units >= size) return ["activated", "Minimum reached"];
+  if (size && units / size >= 0.5) return ["building", "Near minimum order"];
+  if (units > 0 || (info && (info.views || info.likes || info.saves))) return ["building", "Early interest"];
+  return ["new", "Newly listed"];
+}
+function supplierStatus(status, label) {
+  return ({ stagnant: "No recorded interest", building: "Receiving interest", activated: "Minimum reached" })[status] || label;
+}
+function orderProgressText(units, target) {
+  const left = Math.max(0, target - units);
+  if (units >= target) return `Minimum order reached: ${units} of ${target} units reserved. The supplier must approve the lot before any sale.`;
+  return `${units} of ${target} units reserved. ${left} more unit${left === 1 ? "" : "s"} needed to reach the minimum order.`;
 }
 function statusChip(status, label) {
   const chip = document.createElement("span"); chip.className = `status-chip ${status}`; chip.textContent = label; return chip;
@@ -74,9 +91,9 @@ function featureLabel(key) {
   return ({ style: styles, metal: metals, texture: textures, occasion: occasions })[field]?.[value] || value;
 }
 const identityTitles = {
-  minimal: ["MINIMAL STOCK BIAS", "Light lines · Clear points · Everyday ease"],
-  romantic: ["SOFT STOCK BIAS", "Soft shapes · Fine detail · Warm tones"],
-  bold: ["STATEMENT STOCK BIAS", "Bold forms · Mixed tones · Statement silhouettes"]
+  minimal: ["Minimal style preference", "Clean lines · Simple shapes · Everyday ease"],
+  romantic: ["Romantic style preference", "Soft shapes · Fine detail · Warm tones"],
+  bold: ["Bold style preference", "Strong forms · Mixed tones · Statement looks"]
 };
 const metalSwatches = {
   gold: [["Warm gold", "#A58B64"], ["Champagne", "#D8C7AB"], ["Paper", "#FFFDF9"]],
@@ -132,11 +149,11 @@ function renderMoodboard() {
     const code = document.createElement("span"); code.className = "mono lot-code"; code.textContent = lotCode(product);
     const name = document.createElement("strong"); name.textContent = product.name;
     const tags = document.createElement("small"); tags.textContent = `${categories[product.category] || product.category} · ${styles[product.styles?.[0]] || "—"} · ${metals[product.metals?.[0]] || "—"}`;
-    const progress = document.createElement("small"); progress.className = "mono"; progress.textContent = `${product.quantity} / ${product.case_size} units joined · ${money(product.current_price)} per unit (sample)`;
+    const progress = document.createElement("small"); progress.className = "mono";     progress.textContent = `${product.quantity} of ${product.case_size} units reserved · ${money(product.current_price)} per unit (sample)`;
     const actions = document.createElement("div"); actions.className = "moodboard-actions";
     const cancel = document.createElement("button"); cancel.type = "button"; cancel.className = "text-button"; cancel.textContent = "Cancel reservation";
     cancel.addEventListener("click", async () => {
-      try { applyState(await api("/api/commerce/reserve", { product_id: product.id, active: false })); notify("Reservation cancelled. The units are free for other shops."); }
+      try { applyState(await api("/api/commerce/reserve", { product_id: product.id, active: false })); notify("Reservation cancelled. The units are free for other retailers."); }
       catch (problem) { notify(problem.message); }
     });
     actions.append(statusChip(statusKey, statusLabel), cancel);
@@ -158,7 +175,7 @@ function renderGemId() {
     const tile = document.createElement("a"); tile.className = "reservation-tile"; tile.href = "#moodboard";
     const image = document.createElement("img"); image.src = product.image; image.alt = product.name;
     const title = document.createElement("strong"); title.textContent = `${lotCode(product)} · ${product.name}`;
-    const info = document.createElement("span"); info.textContent = `${product.quantity} / ${product.case_size} units joined · ${money(product.current_price)} per unit for now · Open reservations ↗`;
+    const info = document.createElement("span");     info.textContent = `${product.quantity} of ${product.case_size} units reserved · ${money(product.current_price)} per unit for now · Open reservations ↗`;
     tile.append(image, title, info); return tile;
   }));
   if (!reserved.length) document.querySelector("#my-reservations").textContent = "No demo reservations yet. Open a lot in Browse Lots and reserve units.";
@@ -166,7 +183,7 @@ function renderGemId() {
   const styleEntry = entries.find(([key]) => key.startsWith("style:"));
   const styleKey = styleEntry ? styleEntry[0].split(":")[1] : null;
   const identity = identityTitles[styleKey];
-  document.querySelector("#gemid-title").textContent = identity ? identity[0] : state.taste.signal_count ? "PREFERENCES IN PROGRESS" : "YOUR SHOP PROFILE IS FORMING";
+  document.querySelector("#gemid-title").textContent = identity ? identity[0] : state.taste.signal_count ? "Preferences in progress" : "Your shop profile is forming";
   const subtitle = entries.length ? entries.slice(0, 3).map(([key]) => featureLabel(key)).join(" · ") : "Like or save a few designs to reveal your visual direction.";
   document.querySelector("#gemid-subtitle").textContent = identity ? `${identity[1]} · ${subtitle}` : subtitle;
   renderPalette("gemid-palette", entries);
@@ -209,10 +226,10 @@ function renderDrops(container, products, interactive) {
 function stockLot(product) { return lastStock?.lots?.find((lot) => lot.id === product.id) || null; }
 function renderInventory() {
   const box = document.querySelector("#inventory-products"); if (!box || !state) return;
-  document.querySelector("#inventory-count").textContent = `Sample floor / ${state.products.length} lots`;
+  document.querySelector("#inventory-count").textContent = `Inventory / ${state.products.length} lots`;
   box.replaceChildren(...state.products.map((product) => {
     const info = stockLot(product);
-    const [statusKey, statusLabel] = info ? [info.status, info.status_label] : buyerStatus(product);
+    const [statusKey, statusLabel] = info ? [info.status, supplierStatus(info.status, info.status_label)] : buyerStatus(product);
     const item = document.createElement("label"); item.className = "inventory-item lot-card"; item.dataset.productId = product.id;
     item.innerHTML = '<input type="checkbox" checked><img alt=""><div class="inventory-body"><span class="mono lot-code"></span><span class="lot-name"></span><small class="lot-tags"></small><div class="lot-meta"><span class="mono lot-stock"></span><span class="mono lot-target"></span><span class="mono lot-price"></span></div><div class="case-bar"><i></i></div><div class="lot-status-row"><small class="mono lot-reserved"></small></div></div>';
     const input = item.querySelector("input"); input.value = product.id;
@@ -220,21 +237,40 @@ function renderInventory() {
     item.querySelector(".lot-code").textContent = lotCode(product);
     item.querySelector(".lot-name").textContent = product.name;
     item.querySelector(".lot-tags").textContent = `${categories[product.category] || product.category} · ${styles[product.styles?.[0]] || "—"} · ${product.metals?.map((value) => metals[value] || value).join(" / ") || "—"}`;
-    item.querySelector(".lot-stock").textContent = info && info.stock_quantity !== null ? `Stock ${info.stock_quantity} units` : "Stock Data required";
-    item.querySelector(".lot-target").textContent = `Target ${product.case_size} units`;
-    item.querySelector(".lot-price").textContent = `${money(product.price)} / unit (sample)`;
+    item.querySelector(".lot-stock").textContent = info && info.stock_quantity !== null ? `Available stock ${info.stock_quantity} units` : "Available stock: Data required";
+    item.querySelector(".lot-target").textContent = `Minimum order ${product.case_size} units`;
+    item.querySelector(".lot-price").textContent = `${money(product.price)} per unit (sample)`;
     const units = info ? info.reserved_units : product.quantity;
     item.querySelector(".case-bar i").style.width = `${Math.min(100, units / product.case_size * 100)}%`;
-    item.querySelector(".lot-reserved").textContent = `${units} / ${product.case_size} reserved`;
+    item.querySelector(".lot-reserved").textContent = `${units} of ${product.case_size} units reserved`;
     item.querySelector(".lot-status-row").prepend(statusChip(statusKey, statusLabel));
-    item.addEventListener("click", (event) => { if (event.target !== input) { insightProductId = product.id; renderProductInsight(); } });
+    item.addEventListener("click", (event) => {
+      if (event.target === input) return;
+      insightProductId = product.id; renderProductInsight(); showStudioSection("intelligence");
+      document.querySelector("#product-insight").scrollIntoView({ behavior: "instant", block: "start" });
+    });
     return item;
   }));
   document.querySelector("#inventory-source").textContent = lastStock ? "DEMO DATA · sample lots and sample prices" : "Fixed sample data · counts start at zero";
   renderProductInsight();
 }
+function renderBrowseSummary() {
+  const box = document.querySelector("#browse-summary"); if (!box || !state) return;
+  const lots = state.products.map((product) => ({ product, info: stockLot(product) }));
+  const available = lots.length;
+  const near = lots.filter(({ info }) => info && info.pct >= 50).length;
+  const newly = lots.filter(({ info }) => !info || (!info.reserved_units && !info.views && !info.likes && !info.saves)).length;
+  const items = [["Available lots", available], ["Lots near minimum order", near], ["Newly listed lots", newly]];
+  box.replaceChildren(...items.map(([label, value]) => {
+    const item = document.createElement("div"); item.className = "summary-item";
+    const strong = document.createElement("strong"); strong.className = "mono"; strong.textContent = value;
+    const span = document.createElement("span"); span.textContent = label;
+    item.append(strong, span); return item;
+  }));
+}
 function renderBrowseWall() {
   const wall = document.querySelector("#browse-wall"); if (!wall || !state) return;
+  renderBrowseSummary();
   const category = document.querySelector("#filter-category")?.value || "all";
   const style = document.querySelector("#filter-style")?.value || "all";
   const maxPrice = document.querySelector("#filter-price")?.value || "all";
@@ -250,11 +286,12 @@ function renderBrowseWall() {
   document.querySelector("#browse-count").textContent = `${lots.length} of ${state.products.length} lots`;
   wall.replaceChildren(...lots.map((product) => {
     const info = stockLot(product);
-    const [statusKey, statusLabel] = info ? [info.status, info.status_label] : buyerStatus(product);
+    const [statusKey, statusLabel] = buyerLotStatus(info, product);
     const units = info ? info.reserved_units : product.quantity;
     const pct = Math.min(100, Math.round(100 * units / product.case_size));
+    const left = Math.max(0, product.case_size - units);
     const card = document.createElement("article"); card.className = "lot-wall-card"; card.dataset.productId = product.id; card.dataset.status = statusKey;
-    card.innerHTML = '<div class="lot-wall-photo"><img alt=""><span class="mono lot-code"></span></div><div class="lot-wall-body"><div class="lot-wall-top"><h3 class="lot-name"></h3><span class="lot-status-slot"></span></div><small class="lot-tags"></small><div class="lot-figures"><div><span>Wholesale / unit</span><b class="mono lot-price"></b></div><div><span>Case target</span><b class="mono lot-target"></b></div><div><span>Stock held</span><b class="mono lot-stock"></b></div></div><div class="case-bar"><i></i></div><div class="lot-progress-row"><span class="mono lot-progress"></span><span class="mono lot-remaining"></span></div><button class="button button-dark lot-open" type="button">Open lot · Reserve units ↗</button></div>';
+    card.innerHTML = '<div class="lot-wall-photo"><img alt=""><span class="mono lot-code"></span></div><div class="lot-wall-body"><div class="lot-wall-top"><h3 class="lot-name"></h3><span class="lot-status-slot"></span></div><small class="lot-tags"></small><div class="lot-figures"><div><span>Wholesale per unit</span><b class="mono lot-price"></b></div><div><span>Available stock</span><b class="mono lot-stock"></b></div><div><span>Minimum order</span><b class="mono lot-target"></b></div></div><div class="case-bar"><i></i></div><div class="lot-progress-row"><span class="mono lot-progress"></span></div><p class="lot-progress-note"></p><button class="button button-dark lot-open" type="button">View lot details</button></div>';
     card.querySelector("img").src = product.image; card.querySelector("img").alt = product.name;
     card.querySelector(".lot-code").textContent = lotCode(product);
     card.querySelector(".lot-name").textContent = product.name;
@@ -263,8 +300,8 @@ function renderBrowseWall() {
     card.querySelector(".lot-target").textContent = `${product.case_size} units`;
     card.querySelector(".lot-stock").textContent = info && info.stock_quantity !== null ? `${info.stock_quantity} units` : "Data required";
     card.querySelector(".case-bar i").style.width = `${pct}%`;
-    card.querySelector(".lot-progress").textContent = `${units} / ${product.case_size} units reserved · ${pct}%`;
-    card.querySelector(".lot-remaining").textContent = units >= product.case_size ? "LOT ACTIVATED" : `${Math.max(0, product.case_size - units)} units to activation`;
+    card.querySelector(".lot-progress").textContent = `${units} of ${product.case_size} units reserved`;
+    card.querySelector(".lot-progress-note").textContent = left ? `${left} more unit${left === 1 ? "" : "s"} needed to reach the minimum order.` : "Minimum order reached for now.";
     card.querySelector(".lot-status-slot").replaceChildren(statusChip(statusKey, statusLabel));
     card.querySelector(".lot-open").addEventListener("click", () => openLot(product));
     return card;
@@ -277,13 +314,13 @@ function triggerActivation(product) {
     if (panel) { panel.classList.remove("just-activated"); void panel.offsetWidth; panel.classList.add("just-activated"); }
     if (meter) { meter.classList.remove("just-filled"); void meter.offsetWidth; meter.classList.add("just-filled"); }
   }
-  notify(`LOT ACTIVATED. ${product.quantity} / ${product.case_size} · CASE QUANTITY REACHED. Reservation only: no payment collected, supplier approval is the next step.`);
+  notify(`Minimum order reached. ${product.quantity} of ${product.case_size} units reserved. Reservation only: no payment collected. Supplier approval is the next step.`);
 }
 function openLot(product) {
   reportReady = true;
   renderSelection([{ ...product, reasons: ["Opened from Browse Lots", "Wholesale sample lot"] }]);
   document.querySelector("#recommendation-title").textContent = `${lotCode(product)} · ${product.name}`;
-  document.querySelector("#recommendation-summary").textContent = `${categories[product.category] || product.category} · ${money(product.price)} per unit (sample) · ${product.case_size} units to activation. Reserve units to join the collective case.`;
+  document.querySelector("#recommendation-summary").textContent = `${categories[product.category] || product.category} · ${money(product.price)} per wholesale unit (sample) · minimum order ${product.case_size} units shared across retailers. Reserve units to join this lot.`;
   location.hash = "recommendations";
 }
 function applyState(next) {
@@ -318,7 +355,7 @@ function applyState(next) {
       });
     } else if (currentPage === "recommendations") location.hash = "discover";
   }
-  document.querySelector("#start-button").innerHTML = "Open Buyer Desk <span>↗</span>";
+  document.querySelector("#start-button").innerHTML = "Enter Retailer Desk <span>↗</span>";
   renderGemId(); renderMoodboard(); renderBrowseWall(); updateProductControls();
   const activeNow = activeProduct(), before = oldState?.products.find((product) => product.id === activeNow?.id);
   if (activeNow && before && before.quantity < activeNow.case_size && activeNow.quantity >= activeNow.case_size &&
@@ -356,12 +393,14 @@ function showPage() {
   updateProductControls(); updateAIViews();
   if (page === "inventory") {
     refreshDashboard();
-    document.querySelectorAll("[data-studio-nav]").forEach((item) => item.classList.toggle("is-active", item.dataset.studioNav === "overview"));
+    showStudioSection("overview");
+  } else if (page === "discover" || page === "recommendations") {
+    loadStock();
   }
   const heading = document.querySelector(`[data-page="${page}"] h1`);
   if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
   window.scrollTo({ top: 0, left: 0, behavior: "instant" });
-  document.title = `${{ home: "Buyer desk", discover: "Browse Lots", moodboard: "My Reservations", inventory: "Stock Control", gemid: "Shop Profile", recommendations: "Lot detail" }[page]} | GEMDROP`;
+  document.title = `${{ home: "Retailer desk", discover: "Browse Lots", moodboard: "My Reservations", inventory: "Supplier Dashboard", gemid: "Shop Profile", recommendations: "Lot detail" }[page]} | GEMDROP`;
 }
 const exposureObserver = new IntersectionObserver((entries) => {
   if (entries.some((entry) => entry.isIntersecting && entry.target.dataset.stackPosition === "0")) ensureShown();
@@ -399,7 +438,7 @@ function updateProductControls() {
   });
   const reserve = document.querySelector("#reserve-product");
   reserve.disabled = !reservationDemoEnabled || busy || !product || (product.expired && !product.reserved);
-  reserve.textContent = product?.reserved ? "Cancel reservation" : "Like and Reserve";
+  reserve.textContent = product?.reserved ? "Cancel reservation" : "Reserve units";
   const qty = document.querySelector("#reserve-quantity");
   if (qty) {
     if (product && qty.dataset.productId !== product.id) { qty.value = "1"; qty.dataset.productId = product.id; }
@@ -408,26 +447,27 @@ function updateProductControls() {
   }
   const activated = Boolean(product && product.quantity >= product.case_size);
   document.querySelector("#reservation-progress").textContent = product
-    ? `${product.quantity} / ${product.case_size} units reserved · ${activated ? "LOT ACTIVATED · CASE QUANTITY REACHED" : "Threshold not met"} · ${sourceLabel(product)}` : "No lot to reserve";
+    ? `${orderProgressText(product.quantity, product.case_size)} ${sourceLabel(product)}` : "No lot to reserve";
   const pct = product ? Math.min(100, Math.round(100 * product.quantity / product.case_size)) : 0;
   const meter = document.querySelector("#case-meter");
   if (meter) {
     meter.setAttribute("aria-valuenow", String(pct));
     meter.classList.toggle("is-activated", activated);
     document.querySelector("#case-meter-fill").style.width = `${pct}%`;
-    document.querySelector("#case-meter-value").textContent = product ? `${product.quantity} / ${product.case_size} units · ${pct}%` : "0 / 0";
-    document.querySelector("#case-remaining").textContent = !product ? "" : activated ? "ALL UNITS FILLED · supplier approval is the next step" : `Remaining to activation: ${Math.max(0, product.case_size - product.quantity)} units`;
+    document.querySelector("#case-meter-value").textContent = product ? `${product.quantity} of ${product.case_size} units reserved · ${pct}%` : "0 of 0 units reserved";
+    const leftToOrder = product ? Math.max(0, product.case_size - product.quantity) : 0;
+    document.querySelector("#case-remaining").textContent = !product ? "" : activated ? "Minimum order reached · supplier approval is the next step" : `${leftToOrder} more unit${leftToOrder === 1 ? "" : "s"} needed to reach the minimum order.`;
     const chip = document.querySelector("#case-status-chip");
-    if (chip && product) { const [statusKey, statusLabel] = buyerStatus(product); chip.className = `status-chip ${statusKey}`; chip.textContent = statusLabel; }
+    if (chip && product) { const [statusKey, statusLabel] = buyerLotStatus(stockLot(product), product); chip.className = `status-chip ${statusKey}`; chip.textContent = statusLabel; }
   }
   const banner = document.querySelector("#activation-banner");
   if (banner) {
     banner.hidden = !activated;
     if (activated && product) {
       banner.innerHTML = "";
-      const title = document.createElement("strong"); title.textContent = "LOT ACTIVATED.";
-      const score = document.createElement("span"); score.className = "mono"; score.textContent = `${product.quantity} / ${product.case_size} · CASE QUANTITY REACHED.`;
-      const note = document.createElement("small"); note.textContent = "This is a reservation threshold, not a payment. No money is collected. No goods have shipped. The supplier must approve the lot before any sale.";
+      const title = document.createElement("strong"); title.textContent = "MINIMUM ORDER REACHED.";
+      const score = document.createElement("span"); score.className = "mono"; score.textContent = `${product.quantity} of ${product.case_size} units reserved.`;
+      const note = document.createElement("small"); note.textContent = "This is a reservation threshold, not a payment. No money was collected and no goods have shipped. The supplier must approve the lot before any sale.";
       banner.append(title, score, note);
     }
   }
@@ -441,16 +481,16 @@ function updateProductControls() {
     const stage = document.createElement("div"); stage.className = "capsule-stage";
     const title = document.createElement("span"); title.className = "capsule-stage-title";
     title.textContent = full || !next
-      ? `Current Stage: ${tiers[tiers.length - 1]?.label || "Full lot cleared"} · all ${product.case_size} reserved`
-      : `Current Stage: ${next.label} · ${needed} reservation${needed === 1 ? "" : "s"} needed`;
+      ? `Minimum order reached · all ${product.case_size} units reserved`
+      : `Order progress · ${needed} more unit${needed === 1 ? "" : "s"} needed to reach the minimum order`;
     const barLabel = document.createElement("span"); barLabel.className = "capsule-bar-label";
-    barLabel.textContent = "Units reserved toward activation";
+    barLabel.textContent = "Units reserved";
     const track = document.createElement("div"); track.className = "capsule-bar";
     const fill = document.createElement("i");
     fill.style.width = `${Math.min(100, next ? product.quantity / next.quantity * 100 : 100)}%`;
     track.append(fill);
     const ladder = document.createElement("span"); ladder.className = "capsule-ladder";
-    ladder.textContent = tiers.map((tier) => `${tier.label} at ${tier.quantity}`).join(" · ");
+    ladder.textContent = tiers.map((tier) => `${tier.quantity} units: ${tier.label}`).join(" · ");
     stage.append(title, barLabel, track, ladder);
     tiersBox.replaceChildren(stage);
   }
@@ -462,9 +502,9 @@ function updateProductControls() {
     if (cards[index]) {
       const card = cards[index];
       const price = card.querySelector(".product-bottom strong"); if (price) price.textContent = money(product.price);
-      const [cardStatus, cardStatusLabel] = buyerStatus(product);
+      const [cardStatus, cardStatusLabel] = buyerLotStatus(stockLot(product), product);
       card.dataset.status = cardStatus;
-      const cardReserved = card.querySelector(".lot-reserved"); if (cardReserved) cardReserved.textContent = `${product.quantity} / ${product.case_size}`;
+      const cardReserved = card.querySelector(".lot-reserved"); if (cardReserved) cardReserved.textContent = `${product.quantity} of ${product.case_size}`;
       const cardStatusEl = card.querySelector(".lot-status"); if (cardStatusEl) cardStatusEl.textContent = cardStatusLabel;
       const cardBar = card.querySelector(".case-bar i"); if (cardBar) cardBar.style.width = `${Math.min(100, Math.round(100 * product.quantity / product.case_size))}%`;
     }
@@ -484,7 +524,7 @@ function renderSelection(items) {
     const card = document.createElement("article"); card.dataset.productId = product.id; card.dataset.category = product.category; card.dataset.price = product.price;
     const info = stockLot(product);
     const units = info ? info.reserved_units : product.quantity;
-    card.innerHTML = '<div class="product-image" role="img"><span class="product-badge mono"></span></div><div class="product-info"><span class="product-type mono"></span><h3></h3><span class="product-grouped"></span><div class="lot-evidence"><div><span>Stock held</span><b class="mono lot-stock"></b></div><div><span>Case target</span><b class="mono lot-target"></b></div><div><span>Reserved now</span><b class="mono lot-reserved"></b></div><div><span>Status</span><b class="mono lot-status"></b></div></div><div class="case-bar"><i></i></div><div class="product-description"><span class="product-detail-label">Lot look</span><p class="design-description"></p><span class="product-detail-label">Buyer note</span><p class="design-audience"></p><span class="product-reason"></span></div><div class="product-bottom"><strong></strong><span>Wholesale / unit (sample)</span></div></div>';
+    card.innerHTML = '<div class="product-image" role="img"><span class="product-badge mono"></span></div><div class="product-info"><span class="product-type mono"></span><h3></h3><span class="product-grouped"></span><div class="lot-evidence"><div><span>Available stock</span><b class="mono lot-stock"></b></div><div><span>Minimum order</span><b class="mono lot-target"></b></div><div><span>Units reserved</span><b class="mono lot-reserved"></b></div><div><span>Status</span><b class="mono lot-status"></b></div></div><div class="case-bar"><i></i></div><div class="product-description"><span class="product-detail-label">Lot description</span><p class="design-description"></p><span class="product-detail-label">Retailer note</span><p class="design-audience"></p><span class="product-reason"></span></div><div class="product-bottom"><strong></strong><span>Wholesale per unit (sample)</span></div></div>';
     card.querySelector(".product-image").style.backgroundImage = `url("${product.image}")`; card.querySelector(".product-image").setAttribute("aria-label", product.name);
     card.querySelector(".product-badge").textContent = lotCode(product);
     card.querySelector(".product-type").textContent = `${product.english || product.name} · SAMPLE LOT`;
@@ -492,14 +532,14 @@ function renderSelection(items) {
     card.querySelector(".product-grouped").textContent = `Lot tags: ${styles[product.styles?.[0]] || "Any style"} · ${metals[product.metals?.[0]] || "Any metal"} · ${occasions[product.occasions?.[0]] || "Any occasion"}`;
     card.querySelector(".lot-stock").textContent = info && info.stock_quantity !== null ? `${info.stock_quantity} units` : (product.stock_quantity != null ? `${product.stock_quantity} units` : "Data required");
     card.querySelector(".lot-target").textContent = `${product.case_size} units`;
-    card.querySelector(".lot-reserved").textContent = `${units} / ${product.case_size}`;
+    card.querySelector(".lot-reserved").textContent = `${units} of ${product.case_size}`;
     const [statusKey] = info ? [info.status] : buyerStatus(product);
-    card.querySelector(".lot-status").textContent = info ? info.status_label : buyerStatus(product)[1];
+    card.querySelector(".lot-status").textContent = info ? supplierStatus(info.status, info.status_label) : buyerStatus(product)[1];
     card.querySelector(".case-bar i").style.width = `${Math.min(100, 100 * units / product.case_size)}%`;
     card.querySelector(".design-description").textContent = product.description; card.querySelector(".design-audience").textContent = product.audience;
     card.querySelector(".product-reason").textContent = `Match reason: ${product.reasons.join(", ")}`;
     card.querySelector(".product-bottom strong").textContent = money(product.price);
-    card.querySelector(".product-bottom span").textContent = "Wholesale / unit (sample)";
+    card.querySelector(".product-bottom span").textContent = "Wholesale per unit (sample)";
     card.dataset.status = statusKey;
     return card;
   }));
@@ -533,10 +573,10 @@ function median(values) {
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 function insightText(metric, medianSaves) {
-  if (!metric || !metric.shown) return "No recorded exposures yet. Open a design in the consumer experience to start the sample.";
-  const base = `${metric.shown} exposure${metric.shown === 1 ? "" : "s"}, ${metric.right} like${metric.right === 1 ? "" : "s"}, ${metric.saved} save${metric.saved === 1 ? "" : "s"}, ${metric.reserved} reservation${metric.reserved === 1 ? "" : "s"}.`;
-  if (metric.shown < 8) return `${base} Early signal, small sample: fewer than 8 exposures.`;
-  if (metric.saved > medianSaves) return `${base} This design has received more saves than the median product in the same sample collection.`;
+  if (!metric || !metric.shown) return "No recorded views yet. Open the lot in Browse Lots to record retailer interest.";
+  const base = `${metric.shown} view${metric.shown === 1 ? "" : "s"}, ${metric.right} like${metric.right === 1 ? "" : "s"}, ${metric.saved} save${metric.saved === 1 ? "" : "s"}, ${metric.reserved} unit${metric.reserved === 1 ? "" : "s"} reserved.`;
+  if (metric.shown < 8) return `${base} Early signal, small sample: fewer than 8 views.`;
+  if (metric.saved > medianSaves) return `${base} This lot has received more saves than the median lot in the same sample collection.`;
   if (metric.want_rate !== null && metric.want_rate >= 0.5) return `${base} Half or more of the views became likes in this sample.`;
   return `${base} Interest is in line with the rest of the sample collection.`;
 }
@@ -549,17 +589,18 @@ function renderProductInsight() {
   const medianSaves = median((lastDashboard?.products || []).map((item) => item.saved));
   box.replaceChildren();
   const image = document.createElement("img"); image.src = product.image; image.alt = product.name; image.className = "insight-image";
-  const eyebrow = document.createElement("span"); eyebrow.className = "eyebrow"; eyebrow.textContent = "LOT INTELLIGENCE / SUPPLIER DETAIL";
+  const eyebrow = document.createElement("span"); eyebrow.className = "eyebrow"; eyebrow.textContent = "LOT INSIGHTS / SUPPLIER DETAIL";
   const title = document.createElement("h2"); title.textContent = `${lotCode(product)} · ${product.name}`;
   const attrs = document.createElement("p"); attrs.className = "insight-attrs"; attrs.textContent = `${categories[product.category] || product.category} · ${styles[product.styles?.[0]] || "—"} · ${metals[product.metals?.[0]] || "—"} · ${occasions[product.occasions?.[0]] || "—"} · ${textures[product.texture] || "—"}`;
   const head = document.createElement("div"); head.className = "insight-head"; head.append(image, eyebrow, title, attrs);
   const units = metric ? metric.reserved : product.quantity;
-  const [statusKey, statusLabel] = info ? [info.status, info.status_label] : buyerStatus(product);
+  const [statusKey, rawStatusLabel] = info ? [info.status, info.status_label] : buyerStatus(product);
+  const statusLabel = info ? supplierStatus(info.status, rawStatusLabel) : rawStatusLabel;
   const list = document.createElement("dl"); list.className = "insight-metrics";
-  [["Wholesale / unit (sample)", money(product.price)], ["Stock quantity", info && info.stock_quantity !== null ? `${info.stock_quantity} units` : "Data required"],
+  [["Wholesale / unit (sample)", money(product.price)], ["Available stock", info && info.stock_quantity !== null ? `${info.stock_quantity} units` : "Data required"],
     ["Stock age", info && info.stock_age_days !== null && info.stock_age_days !== undefined ? `${info.stock_age_days} days` : "Data required"],
-    ["Activation target", `${product.case_size} units`], ["Reserved now", `${units} / ${product.case_size} units`],
-    ["Shops reserving", info ? info.shops : "—"], ["Stage", info ? info.stage : (metric?.stage || "Threshold not met")],
+    ["Minimum order", `${product.case_size} units`], ["Units reserved", `${units} of ${product.case_size} units`],
+    ["Retailers reserving", info ? info.shops : "—"], ["Order progress", info ? (info.pct >= 100 ? "Minimum reached" : `${info.pct}% of minimum order`) : "No reservations yet"],
     ["Views / likes / saves", metric ? `${metric.shown} / ${metric.right} / ${metric.saved}` : "—"],
     ["Want rate", metric?.want_rate == null ? "—" : `${(metric.want_rate * 100).toFixed(1)}%`],
     ["Sample reservation value", info ? `${money(info.sample_reservation_value)} (sample price, not cash received)` : "—"]].forEach(([label, value]) => {
@@ -592,7 +633,7 @@ function renderProductInsight() {
   const aiItem = aiStockTags[product.id];
   if (aiItem) {
     const ai = document.createElement("p"); ai.className = "catalog-note";
-    ai.textContent = `AI image tags (optional model): ${styles[aiItem.style]} · ${metals[aiItem.metal]} · ${textures[aiItem.texture]} · ${occasions[aiItem.occasion]} — ${aiItem.summary}`;
+    ai.textContent = `AI-generated image tags (optional model): ${styles[aiItem.style]} · ${metals[aiItem.metal]} · ${textures[aiItem.texture]} · ${occasions[aiItem.occasion]} — ${aiItem.summary}`;
     box.append(ai);
   }
 }
@@ -631,13 +672,13 @@ function renderDemandSignals(result) {
   box.replaceChildren(...result.products.map((metric) => {
     const product = state.products.find((item) => item.id === metric.id);
     const info = product ? stockLot(product) : null;
-    const [statusKey, statusLabel] = info ? [info.status, info.status_label] : (metric.reserved >= metric.case_size ? ["activated", "Threshold reached"] : metric.reserved > 0 ? ["building", "Demand building"] : ["stagnant", "Stagnant"]);
+    const [statusKey, statusLabel] = info ? [info.status, supplierStatus(info.status, info.status_label)] : (metric.reserved >= metric.case_size ? ["activated", "Minimum reached"] : metric.reserved > 0 ? ["building", "Receiving interest"] : ["stagnant", "No recorded interest"]);
     const card = document.createElement("article"); card.className = `signal-card status-${statusKey}`;
     const head = document.createElement("div"); head.className = "signal-head";
     const title = document.createElement("strong"); title.textContent = product ? `${lotCode(product)} · ${metric.name}` : metric.name;
     head.append(title, statusChip(statusKey, statusLabel));
     const badge = document.createElement("span"); badge.className = metric.overlooked ? "overlooked-badge" : "signal-tag";
-    badge.textContent = metric.overlooked ? "Overlooked — higher want rate than expected" : metric.small_sample ? "Early signal, small sample" : "Sample signal";
+    badge.textContent = metric.overlooked ? "Overlooked — higher want rate than expected" : metric.small_sample ? "Early signal, small sample" : "Recorded sample signal";
     const line = document.createElement("p"); line.textContent = insightText(metric, medianSaves);
     card.append(head, badge, line);
     if (product) { const tags = document.createElement("small"); tags.textContent = `${styles[product.styles?.[0]] || "—"} · ${metals[product.metals?.[0]] || "—"} · ${occasions[product.occasions?.[0]] || "—"}`; card.append(tags); }
@@ -661,13 +702,13 @@ function renderStock() {
   if (!lastStock || !state) return;
   const totals = lastStock.totals;
   const kpis = document.querySelector("#stock-kpis");
+  const interested = lastStock.lots.filter((lot) => lot.views || lot.likes || lot.saves || lot.reserved_units).length;
+  const activeLots = totals.lots_total - totals.lots_stagnant;
+  const nearMinimum = totals.lots_near_activation + totals.lots_activated;
   if (kpis) kpis.replaceChildren(
-    metricCard("Inventory cost value", totals.inventory_cost_value === null ? "Data required" : money(totals.inventory_cost_value), "Sample inventory cost · DEMO DATA"),
-    metricCard("Lots not moving", String(totals.lots_stagnant), `of ${totals.lots_total} sample lots`, totals.lots_stagnant ? "tone-stagnant" : ""),
-    metricCard("Reservations forming", `${totals.reservations_forming} units`, `${totals.lots_with_reservations} lot${totals.lots_with_reservations === 1 ? "" : "s"} · ${totals.shops_reserving} shop${totals.shops_reserving === 1 ? "" : "s"} reserving`, totals.reservations_forming ? "tone-building" : ""),
-    metricCard("Lots approaching threshold", String(totals.lots_near_activation), "50% or more of the case target", totals.lots_near_activation ? "tone-building" : ""),
-    metricCard("Lots at activation threshold", String(totals.lots_activated), "Eligible for supplier approval", totals.lots_activated ? "tone-activated" : ""),
-    metricCard("Potential wholesale value", money(totals.potential_wholesale_value), "Sample price × target · threshold-reached lots only"));
+    metricCard("Active lots", String(activeLots), `of ${totals.lots_total} sample lots with recorded interest or reservations`, activeLots ? "tone-building" : ""),
+    metricCard("Lots receiving buyer interest", String(interested), "At least one view, like, save or reservation", interested ? "tone-building" : ""),
+    metricCard("Lots near minimum order", String(nearMinimum), "50% or more of the minimum order reserved", nearMinimum ? "tone-activated" : "tone-stagnant"));
   document.querySelector("#inventory-source").textContent = "DEMO DATA · sample lots and sample prices";
   renderDemandDetected(); renderSupplierReservations();
 }
@@ -682,19 +723,19 @@ function renderDemandDetected() {
   }
   box.replaceChildren();
   const card = document.createElement("article"); card.className = `demand-card status-${lot.status}`; card.dataset.productId = lot.id;
-  card.innerHTML = '<div class="demand-photo"><img alt=""><span class="mono lot-code"></span><span class="demand-flag"></span></div><div class="demand-body"><div class="demand-top"><div><span class="eyebrow"></span><h3 class="lot-name"></h3><small class="lot-tags"></small></div><span class="demand-status-slot"></span></div><div class="demand-figures"><div><span>Stock quantity</span><b class="mono f-stock"></b></div><div><span>Stock age</span><b class="mono f-age"></b></div><div><span>Activation target</span><b class="mono f-target"></b></div><div><span>Wholesale / unit</span><b class="mono f-price"></b></div><div><span>Reserved now</span><b class="mono f-reserved"></b></div><div><span>Toward activation</span><b class="mono f-pct"></b></div></div><div class="case-meter demand-meter"><i></i></div><p class="demand-why"></p><div class="demand-actions"><button type="button" class="button button-dark demand-intel">Open lot intelligence ↗</button><span class="mono muted"></span></div></div>';
+  card.innerHTML = '<div class="demand-photo"><img alt=""><span class="mono lot-code"></span><span class="demand-flag"></span></div><div class="demand-body"><div class="demand-top"><div><span class="eyebrow"></span><h3 class="lot-name"></h3><small class="lot-tags"></small></div><span class="demand-status-slot"></span></div><div class="demand-figures"><div><span>Available stock</span><b class="mono f-stock"></b></div><div><span>Stock age</span><b class="mono f-age"></b></div><div><span>Minimum order</span><b class="mono f-target"></b></div><div><span>Wholesale / unit</span><b class="mono f-price"></b></div><div><span>Units reserved</span><b class="mono f-reserved"></b></div><div><span>Order progress</span><b class="mono f-pct"></b></div></div><div class="case-meter demand-meter"><i></i></div><p class="demand-why"></p><div class="demand-actions"><button type="button" class="button button-dark demand-intel">Open Lot Insights ↗</button><span class="mono muted"></span></div></div>';
   card.querySelector("img").src = lot.image; card.querySelector("img").alt = lot.name;
   card.querySelector(".lot-code").textContent = lot.lot_id;
-  card.querySelector(".demand-flag").textContent = lastStock.highlight_kind === "overlooked" ? "OVERLOOKED LOT" : "DEMAND SIGNAL";
-  card.querySelector(".eyebrow").textContent = lastStock.highlight_kind === "overlooked" ? "MOST INTERESTING OVERLOOKED LOT" : "LOT WITH THE STRONGEST SIGNAL";
+  card.querySelector(".demand-flag").textContent = lastStock.highlight_kind === "overlooked" ? "OVERLOOKED LOT" : "DEMAND DETECTED";
+  card.querySelector(".eyebrow").textContent = lastStock.highlight_kind === "overlooked" ? "LOT WITH HIGHER INTEREST THAN EXPECTED" : "LOT WITH THE STRONGEST RECORDED INTEREST";
   card.querySelector(".lot-name").textContent = lot.name;
   card.querySelector(".lot-tags").textContent = `${categories[lot.category] || lot.category} · ${(lot.styles || []).map((value) => styles[value] || value).join(" / ")} · ${(lot.metals || []).map((value) => metals[value] || value).join(" / ")} · ${(lot.occasions || []).map((value) => occasions[value] || value).join(" / ")}`;
-  card.querySelector(".demand-status-slot").replaceChildren(statusChip(lot.status, lot.status_label));
+  card.querySelector(".demand-status-slot").replaceChildren(statusChip(lot.status, supplierStatus(lot.status, lot.status_label)));
   card.querySelector(".f-stock").textContent = lot.stock_quantity === null ? "Data required" : `${lot.stock_quantity} units`;
   card.querySelector(".f-age").textContent = lot.stock_age_days === null || lot.stock_age_days === undefined ? "Data required" : `${lot.stock_age_days} days`;
   card.querySelector(".f-target").textContent = `${lot.case_size} units`;
   card.querySelector(".f-price").textContent = `${money(lot.wholesale_price)} (sample)`;
-  card.querySelector(".f-reserved").textContent = `${lot.reserved_units} / ${lot.case_size} units · ${lot.shops} shop${lot.shops === 1 ? "" : "s"}`;
+  card.querySelector(".f-reserved").textContent = `${lot.reserved_units} of ${lot.case_size} units · ${lot.shops} retailer${lot.shops === 1 ? "" : "s"}`;
   card.querySelector(".f-pct").textContent = `${lot.pct}%`;
   card.querySelector(".demand-meter i").style.width = `${lot.pct}%`;
   card.querySelector(".demand-meter").classList.toggle("is-activated", lot.status === "activated");
@@ -702,8 +743,7 @@ function renderDemandDetected() {
   card.querySelector(".demand-actions span").textContent = `${lot.views} views · ${lot.likes} likes · ${lot.saves} saves · ${lot.reserved_units} units reserved`;
   card.querySelector(".demand-intel").addEventListener("click", () => {
     insightProductId = lot.id; renderProductInsight();
-    document.querySelector("#studio-inventory").scrollIntoView({ behavior: "smooth", block: "start" });
-    document.querySelectorAll("[data-studio-nav]").forEach((item) => item.classList.toggle("is-active", item.dataset.studioNav === "inventory"));
+    document.querySelector("#product-insight").scrollIntoView({ behavior: "smooth", block: "start" });
   });
   box.append(card);
 }
@@ -715,17 +755,17 @@ function renderSupplierReservations() {
     const empty = document.createElement("p"); empty.className = "demand-empty"; empty.textContent = "No reservations yet. When a shop reserves units in Browse Lots, the lot total and case progress appear here."; box.append(empty);
   } else {
     const table = document.createElement("table"); table.className = "res-table";
-    table.innerHTML = "<thead><tr><th>Lot</th><th>Reserved</th><th>Shops</th><th>Toward activation</th><th>Status</th><th>Sample reservation value</th></tr></thead><tbody></tbody>";
+    table.innerHTML = "<thead><tr><th>Lot</th><th>Units reserved</th><th>Retailers</th><th>Order progress</th><th>Status</th><th>Sample reservation value</th></tr></thead><tbody></tbody>";
     active.forEach((lot) => {
       const row = document.createElement("tr"); row.dataset.productId = lot.id;
       row.innerHTML = '<td><span class="mono"></span><b class="lot-name"></b></td><td class="mono r-units"></td><td class="mono r-shops"></td><td><div class="case-bar"><i></i></div><span class="mono r-pct"></span></td><td class="r-status"></td><td class="mono r-value"></td>';
       row.querySelector(".lot-name").textContent = lot.name; row.querySelector(".mono").textContent = lot.lot_id;
-      row.querySelector(".r-units").textContent = `${lot.reserved_units} / ${lot.case_size} units`;
+      row.querySelector(".r-units").textContent = `${lot.reserved_units} of ${lot.case_size} units`;
       row.querySelector(".r-shops").textContent = String(lot.shops);
       row.querySelector(".case-bar i").style.width = `${lot.pct}%`;
       row.querySelector(".r-pct").textContent = `${lot.pct}%`;
-      row.querySelector(".r-status").replaceChildren(statusChip(lot.status, lot.status_label));
-      row.querySelector(".r-value").textContent = `${money(lot.sample_reservation_value)} (not cash received)`;
+      row.querySelector(".r-status").replaceChildren(statusChip(lot.status, supplierStatus(lot.status, lot.status_label)));
+      row.querySelector(".r-value").textContent = `${money(lot.sample_reservation_value)} (sample, not cash received)`;
       table.querySelector("tbody").append(row);
     });
     box.replaceChildren(table);
@@ -876,8 +916,8 @@ document.querySelector("#reserve-product").addEventListener("click", async () =>
     const fresh = state.products.find((item) => item.id === product.id);
     const reached = fresh && fresh.quantity >= fresh.case_size;
     document.querySelector("#reservation-feedback").textContent = wasReserved
-      ? `${lotCode(product)} · ${product.name}: reservation cancelled. Its units are free for other shops.`
-      : `${lotCode(product)} · ${product.name}: ${unitsText(units)} reserved. ${reached ? "Case target reached; supplier approval is the next step." : `${Math.max(0, fresh ? fresh.case_size - fresh.quantity : 0)} units still needed to activate.`} A reservation is not a payment. No payment, no confirmed sale, no shipping.`;
+      ? `${lotCode(product)} · ${product.name}: reservation cancelled. Its units are free for other retailers.`
+      : `${lotCode(product)} · ${product.name}: ${unitsText(units)} reserved. ${reached ? "Minimum order reached; supplier approval is the next step." : `${Math.max(0, fresh ? fresh.case_size - fresh.quantity : 0)} more units needed to reach the minimum order.`} A reservation is not a payment. No payment, no confirmed sale, no shipping.`;
   } catch (problem) { notify(problem.message); }
   finally { busy = false; updateProductControls(); }
 });
@@ -1010,10 +1050,19 @@ document.querySelector("#filter-reset")?.addEventListener("click", () => {
   renderBrowseWall();
 });
 document.querySelector("#refresh-dashboard").addEventListener("click", refreshDashboard);
+function showStudioSection(name) {
+  const buttons = [...document.querySelectorAll("[data-studio-nav]")];
+  const target = buttons.some((item) => item.dataset.studioNav === name) ? name : "overview";
+  buttons.forEach((item) => item.classList.toggle("is-active", item.dataset.studioNav === target));
+  document.querySelectorAll(".studio-section[data-studio-section]").forEach((section) => { section.hidden = section.dataset.studioSection !== target; });
+}
 document.querySelectorAll("[data-studio-nav]").forEach((button) => button.addEventListener("click", () => {
-  document.querySelectorAll("[data-studio-nav]").forEach((item) => item.classList.toggle("is-active", item === button));
-  const section = document.querySelector(`[data-studio-section="${button.dataset.studioNav}"]`);
-  if (section) section.scrollIntoView({ behavior: "instant", block: "start" });
+  showStudioSection(button.dataset.studioNav);
+  window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+}));
+document.querySelectorAll("[data-goto-studio]").forEach((button) => button.addEventListener("click", () => {
+  showStudioSection(button.dataset.gotoStudio);
+  window.scrollTo({ top: 0, left: 0, behavior: "instant" });
 }));
 document.querySelector("#gemid-matches")?.addEventListener("click", () => { location.hash = "discover"; });
 document.querySelector("#gemid-share")?.addEventListener("click", async () => {
@@ -1039,7 +1088,7 @@ document.querySelector("#upload-form").addEventListener("submit", async (event) 
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(typeof result?.error === "string" ? result.error : `Upload failed (HTTP ${response.status}).`);
     const product = result.product;
-    status.textContent = `“${product.name}” is tagged as ${styles[product.styles[0]]} · ${metals[product.metals[0]]} · ${occasions[product.occasions[0]]} and added to the stock list.`;
+    status.textContent = `“${product.name}” is added to inventory lots. AI-generated image tags and detected style: ${styles[product.styles[0]]} · ${metals[product.metals[0]]} · ${occasions[product.occasions[0]]}.`;
     form.reset();
     applyState(await api("/api/commerce/state"));
     await refreshDashboard();

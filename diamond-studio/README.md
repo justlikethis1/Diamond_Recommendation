@@ -5,26 +5,31 @@ Built with Flask, SQLite, Pillow and plain HTML / CSS / JavaScript.
 Nine sample lots cost **HK$200–HK$400** per unit (whole HKD).
 
 The default landing page (`/` or `#inventory`) is the supplier
-**Stock Control** desk. The buyer desk is at `#home` or `#discover`.
+**Trade Desk**. The buyer desk is at `#home` or `#discover`.
 The header links switch between supplier and buyer views.
 
 ## What is on each side
 
-- **Buyer desk** — `#home` (entry and consent), `#discover`
-  (Browse Lots: filter, open a lot, reserve units), `#moodboard`
-  (My Reservations), `#gemid` (Shop Profile: taste signals and shop code).
-- **Lot detail** (`#recommendations`) — wholesale price per unit, stock
-  held, case target, reserved units, a case meter, a unit quantity input
-  and an activation banner at the case target. Skip, Like and Save feed
-  the Shop Profile (GEM-ID).
-- **Supplier Stock Control** — sidebar with Stock Control (`#inventory`),
-  Lots, Demand Intelligence and Reservations.
-  Stock Control shows stock KPIs, demand-detected cards, the lot
-  performance table and "Why flagged?".
-  Lots shows the stock list, per-lot insight, the photo upload form,
-  visual tags and the lot-grouping preview.
-  Demand Intelligence shows recorded signals per lot and style.
-  Reservations shows aggregate unit counts per lot and event log.
+- **Retailer marketplace** — `#home` (entry and consent), `#discover`
+  (Browse Lots: summary, filters, lot cards, open a lot, reserve units),
+  `#moodboard` (My Reservations), `#gemid` (Shop Profile: taste signals
+  and shop code).
+- **Lot detail** (`#recommendations`) — larger lot photo, wholesale
+  price per unit, available stock, minimum order, order progress with
+  units reserved and units still needed, reservation terms and one clear
+  reservation action. Skip, Like and Save feed the Shop Profile.
+  Retailer statuses are Newly listed, Early interest, Near minimum order
+  and Minimum reached.
+- **Supplier Dashboard** (`#inventory`) — sidebar with Overview,
+  Inventory Lots, Demand Intelligence and Reservations.
+  Overview shows three KPIs (Active lots, Lots receiving buyer interest,
+  Lots near minimum order) and links to the three working areas.
+  Inventory Lots shows photo upload, AI image tags and style detection,
+  the inventory list and lot-grouping preview.
+  Demand Intelligence shows Demand detected, Lot performance, Lot
+  insights detail, signals and audience signals.
+  Reservations shows aggregated reservations, progress towards the
+  minimum order and reservation activity history.
   Suppliers see totals only. No shop identity is shown.
 
 ## Demo data and honest numbers
@@ -92,8 +97,8 @@ buttons show an honest error; nothing is added and no tag is invented.
 
 ## Add a design from a photo (live upload)
 
-On the supplier Lots page, pick a photo, type a name and a price in HKD,
-then press **Add and tag**. One model call reads the photo into type,
+On the supplier Intake tab, pick a photo, type a name and a price in HKD,
+then press **Add, tag and detect style**. One model call reads the photo into type,
 style, metal, occasion, scale, texture and a short summary. The tag check
 runs before any write. If it fails, nothing is added. If it passes, the
 design joins the stock list, the photo is saved as
@@ -115,14 +120,16 @@ Real thresholds must follow the supplier's real case size.
 
 ## 60-second demo sequence
 
-1. Open http://127.0.0.1:5050/ . You are on Supplier Stock Control.
-   Point at the KPIs, the demand-detected cards and "Why flagged?".
+1. Open http://127.0.0.1:5050/ . You are on the Supplier Trade Desk,
+   Intake tab. Point at the stock list and the photo upload form. Then
+   open Intelligence and point at the KPIs, demand detected and
+   "Why flagged?".
 2. Open `#discover` in a second window. Open a lot (for example
    `LOT-001`), set units to 6, and press **Like and Reserve**. The lot
    reaches its 6-unit target. The activation banner appears and the
    reservation is not a payment.
-3. Go back to the supplier window. Overview, Lots and Reservations show
-   the new unit counts. The shop identity is not shown.
+3. Go back to the supplier window. Open Intelligence, then Activation:
+   the new unit counts show there. The shop identity is not shown.
 4. Open `#moodboard` to see My Reservations, and `#gemid` for the Shop
    Profile.
 

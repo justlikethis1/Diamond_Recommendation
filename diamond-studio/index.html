@@ -3,22 +3,22 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#F8F8F6">
+  <meta name="theme-color" content="#F5F5F1">
   <title>GEMDROP · Wholesale Stock Exchange</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
-  <link rel="stylesheet" href="/style.css?v=17">
-  <script defer src="/app.js?v=17"></script>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/style.css?v=42">
+  <script defer src="/app.js?v=42"></script>
 </head>
 <body data-reservations="visible" data-look="clean">
   <header class="header">
-    <a class="brand" href="#home" aria-label="GEMDROP buyer desk">gemdrop<span>◆</span></a>
+    <a class="brand" href="#home" aria-label="GEMDROP retailer desk">gemdrop<span>◆</span></a>
     <nav class="main-nav" aria-label="Main">
       <a class="nav-link" href="#discover">Browse Lots</a>
       <a class="nav-link" href="#moodboard">My Reservations</a>
       <a class="nav-link" href="#gemid">Shop Profile</a>
-      <a class="nav-link nav-primary" href="#inventory">Supplier · Stock Control</a>
+      <a class="nav-link nav-primary" href="#inventory">Supplier · Dashboard</a>
     </nav>
   </header>
   <div id="system-notice" class="system-notice" role="status" aria-live="polite">Loading the lot data…</div>
@@ -26,59 +26,62 @@
     <section class="page" data-page="home">
       <div class="hero trade-hero">
         <div class="hero-copy">
-          <div class="eyebrow">GEMDROP / BUYER DESK · FOR SMALL SHOPS &amp; RESELLERS</div>
-          <h1>Find stock your <span class="lime">customers will buy.</span></h1>
-          <p class="hero-lede">Wholesale lots from Hong Kong suppliers. No single shop needs to buy a full case alone: your reservation joins other shops and moves the lot toward activation.</p>
+          <div class="eyebrow">GEMDROP / WHOLESALE STOCK EXCHANGE</div>
+          <h1>Wholesale stock, <span class="lime">shared across small shops.</span></h1>
+          <p class="hero-lede">GEMDROP connects suppliers with existing wholesale stock to smaller retailers. One shop may not need a full lot alone. Retailers reserve the units they want, and the lot moves toward its minimum order together.</p>
           <div class="mechanism" aria-label="How GEMDROP works">
-            <span>STOCK</span><b>→</b><span>DEMAND SIGNALS</span><b>→</b><span>AGGREGATED RESERVATIONS</span><b>→</b><span class="lime">LOT ACTIVATION</span>
+            <span>SUPPLIER STOCK</span><b>→</b><span>RETAILER RESERVATIONS</span><b>→</b><span>SHARED LOT PROGRESS</span><b>→</b><span class="lime">MINIMUM ORDER REACHED</span>
           </div>
           <form id="start-form">
             <label class="start-consent"><input type="checkbox" id="privacy-consent" required disabled><span>No sign-up or personal details. Taste comes from swipes only. I agree that my swipes are used for personalised recommendations. <button id="privacy-info" class="privacy-link" type="button" aria-controls="privacy-notice" aria-expanded="false">Privacy notice</button></span></label>
             <div id="privacy-notice" class="privacy-notice" hidden><strong>No sign-up or personal details. Taste comes from swipes only.</strong><p>We protect your privacy. Swipes, likes and saves are used for personalised recommendations. Your taste or photos go to a large language model only after you agree to an analysis.</p><p>We do not store your photos. Suppliers see anonymous totals only. You can withdraw consent and clear this browser's taste at any time. Withdrawal does not delete data that a model service already received.</p></div>
-            <div class="start-actions"><button class="button button-dark" type="submit" id="start-button" disabled>Open Buyer Desk <span>↗</span></button><button id="withdraw-consent" class="text-button" type="button" hidden>Withdraw consent and clear taste</button></div>
+            <div class="start-actions"><button class="button button-dark" type="submit" id="start-button" disabled>Enter Retailer Desk <span>↗</span></button><button id="withdraw-consent" class="text-button" type="button" hidden>Withdraw consent and clear taste</button></div>
           </form>
-          <a class="supplier-link" href="#inventory">Supplier? Open Stock Control ↗</a>
+          <a class="supplier-link" href="#inventory">Supplied stock? Open the Supplier Dashboard ↗</a>
         </div>
         <div class="hero-visual">
           <figure class="evidence-figure">
             <img class="hero-img" src="/assets/jewelry/pexels-14930282.webp" alt="Sample lot photo: Blue Mood Ring">
-            <figcaption class="hero-caption"><span>LOT-002 · Blue Mood Ring</span><span>Sample stock photo · DEMO DATA</span></figcaption>
+            <figcaption class="hero-caption"><span>LOT-002 · Blue Mood Ring</span><span>Sample lot photo · DEMO DATA</span></figcaption>
           </figure>
           <div class="hero-strip">
-            <div><strong>9</strong><span>sample lots</span></div><div><strong>6</strong><span>units to activate each lot (demo)</span></div><div><strong>1</strong><span>reservation joins the case</span></div>
+            <div><strong>9</strong><span>sample lots</span></div><div><strong>6</strong><span>units in each sample minimum order</span></div><div><strong>1</strong><span>reservation joins the shared lot</span></div>
           </div>
         </div>
       </div>
       <div class="home-strip">
-        <div><span class="eyebrow">01 / BROWSE LOTS</span><p>See available wholesale stock, its lot ID and its case progress.</p></div>
+        <div><span class="eyebrow">01 / BROWSE LOTS</span><p>See available wholesale stock, its lot ID and its order progress.</p></div>
         <div><span class="eyebrow">02 / RESERVE UNITS</span><p>Join a lot with the quantity your shop can take. A reservation is not a payment.</p></div>
-        <div><span class="eyebrow">03 / AGGREGATED CASE</span><p>Small reservations from several shops add up to the activation target.</p></div>
-        <div><span class="eyebrow">04 / SUPPLIER SIGNAL</span><p>Suppliers see which existing lots are getting attention and which are sitting still.</p></div>
+        <div><span class="eyebrow">03 / SHARED MINIMUM ORDER</span><p>Reservations from several retailers add up towards the lot's minimum order.</p></div>
+        <div><span class="eyebrow">04 / SUPPLIER VIEW</span><p>Suppliers see which lots attract interest and how much stock is reserved.</p></div>
       </div>
     </section>
+
     <section class="page section-wrap" data-page="discover" hidden>
-      <div class="section-heading"><div><div class="eyebrow">BUYER / BROWSE LOTS</div><h1>Find stock <em>your customers will buy.</em></h1><p>Wholesale lots held by suppliers. Check the lot price, minimum case target and current reservations. Reserve units to join the collective case.</p></div><a class="text-button" href="#gemid">Shop profile ↗</a></div>
+      <div class="section-heading"><div><div class="eyebrow">RETAILER / BROWSE LOTS</div><h1>Find wholesale stock for your shop.</h1><p>Explore available jewellery lots from suppliers. Compare wholesale prices, check minimum order quantities and reserve units towards a collective order.</p></div><a class="text-button" href="#gemid">Shop Profile ↗</a></div>
+      <div id="browse-summary" class="summary-strip" aria-label="Marketplace summary"></div>
       <div class="lot-filters" id="browse-filters" aria-label="Filter lots">
         <label>Category<select id="filter-category"><option value="all">All categories</option><option value="ring">Rings</option><option value="necklace">Necklaces</option><option value="earrings">Earrings</option><option value="bracelet">Bracelets</option></select></label>
         <label>Style<select id="filter-style"><option value="all">All styles</option><option value="minimal">Minimal</option><option value="romantic">Romantic</option><option value="bold">Bold</option></select></label>
         <label>Max wholesale price<select id="filter-price"><option value="all">Any price</option><option value="250">Up to HK$250</option><option value="300">Up to HK$300</option><option value="350">Up to HK$350</option><option value="400">Up to HK$400</option></select></label>
         <label>Lot size (units in stock)<select id="filter-size"><option value="all">Any lot size</option><option value="60">Up to 60 units</option><option value="90">Up to 90 units</option><option value="150">Up to 150 units</option></select></label>
-        <button id="filter-reset" class="text-button" type="button">Clear filters</button>
-        <span id="browse-count" class="mono muted" role="status"></span>
+        <div class="filter-actions"><button id="filter-reset" class="text-button" type="button">Clear filters</button><span id="browse-count" class="mono muted" role="status"></span></div>
       </div>
       <div id="browse-wall" class="lot-wall"></div>
       <p id="browse-empty" class="product-empty" hidden>No lot passes these filters. Clear a filter to see more sample stock.</p>
-      <div class="stage-actions"><a class="text-button" href="#moodboard">My reservations ↗</a></div>
+      <div class="stage-actions"><a class="text-button" href="#moodboard">My Reservations ↗</a></div>
     </section>
+
     <section class="page section-wrap" data-page="moodboard" hidden>
-      <div class="section-heading"><div><div class="eyebrow">BUYER / MY RESERVATIONS</div><h1>Lots <em>you joined.</em></h1><p>Reservations from this browser only. Cancel a reservation to free its units. A reservation is not a payment and does not mean goods have shipped.</p></div><a class="text-button" href="#discover">Browse more lots ↗</a></div>
+      <div class="section-heading"><div><div class="eyebrow">RETAILER / MY RESERVATIONS</div><h1>My reservations.</h1><p>Reservations from this browser only. Cancel a reservation to free its units. A reservation is not a payment and does not mean goods have shipped.</p></div><a class="text-button" href="#discover">Browse more lots ↗</a></div>
       <div id="moodboard-palette" class="moodboard-palette" hidden></div>
       <div id="moodboard-grid" class="moodboard-grid"></div>
-      <p id="moodboard-empty" class="product-empty" hidden>No reservations from this browser yet. Open a lot in Browse Lots and reserve units to join its case.</p>
-      <div class="stage-actions"><a class="back-link" href="#discover">← Browse lots</a><a class="text-button" href="#gemid">Shop profile ↗</a></div>
+      <p id="moodboard-empty" class="product-empty" hidden>No reservations from this browser yet. Open a lot in Browse Lots and reserve units to join it.</p>
+      <div class="stage-actions"><a class="back-link" href="#discover">← Browse Lots</a><a class="text-button" href="#gemid">Shop Profile ↗</a></div>
     </section>
+
     <section class="page section-wrap" data-page="gemid" hidden>
-      <div class="section-heading"><div><div class="eyebrow">BUYER / SHOP PROFILE</div><h1>Your shop's <em>buying desk.</em></h1><p>Built only from the lots you viewed, liked, saved and reserved in this browser. Suppliers see anonymous totals only.</p></div><span id="gemid-code" class="gemid-code"></span></div>
+      <div class="section-heading"><div><div class="eyebrow">RETAILER / SHOP PROFILE</div><h1>Your shop profile.</h1><p>Built only from the lots you viewed, liked, saved and reserved in this browser. Suppliers see anonymous totals only.</p></div><span id="gemid-code" class="gemid-code"></span></div>
       <article class="gemid-card">
         <div class="gemid-card-main">
           <span class="eyebrow">RECORDED BUYING PREFERENCES</span>
@@ -95,103 +98,120 @@
       <div class="gemid-actions"><button class="button button-dark" id="gemid-matches" type="button">Continue to lots →</button><button class="text-button" type="button" id="gemid-share">Share shop profile</button></div>
       <details class="ai-panel"><summary>Live learner / trained on this session's choices</summary><p>A small model starts empty. Each like, save and skip in this browser changes its weights. It makes no claim about sales or demand.</p><button class="button button-dark" type="button" id="learner-run">Show what the model learned ↗</button><p id="learner-status" role="status"></p><pre id="learner-result"></pre></details>
       <details class="ai-panel"><summary>AI / Find your style (optional)</summary><p>Summarises taste from the lots you like, save and skip.</p><label><input type="checkbox" data-ai-consent="profile">I agree that my anonymous taste and the names of the lots I chose go to a large language model for a style analysis.</label><button class="button button-dark" type="button" data-ai="profile">Analyse my style ↗</button><p id="ai-profile-status" role="status"></p><pre id="ai-profile-result"></pre></details>
-      <section class="client-reservations" data-reservation-ui><h2>My demo reservations</h2><p class="catalog-note">Reservations for this browser only. Not an order, no payment. Click a lot to open it again or cancel.</p><div id="my-reservations"></div></section>
+      <section class="client-reservations" data-reservation-ui><h2>My reservations</h2><p class="catalog-note">Reservations for this browser only. Not an order, no payment. Click a lot to open it again or cancel.</p><div id="my-reservations"></div></section>
       <div class="stage-actions"><a id="gemid-back" class="back-link" href="#discover">← Back to browsing</a><a class="text-button" href="#home">Data use / withdraw consent ↗</a></div>
     </section>
+
     <section class="page section-wrap" data-page="recommendations" hidden>
-      <div class="recommend-heading"><div><div class="eyebrow">BUYER / LOT DETAIL</div><h1 id="recommendation-title">Lot detail</h1><p id="recommendation-summary"></p></div><a class="text-button" href="#gemid">Shop profile ↗</a></div>
+      <div class="recommend-heading"><div><div class="eyebrow">RETAILER / LOT DETAIL</div><h1 id="recommendation-title">Lot detail</h1><p id="recommendation-summary"></p></div><a class="text-button" href="#gemid">Shop Profile ↗</a></div>
       <div id="recommendation-product-slot"></div>
-      <div class="stage-actions"><a class="back-link" id="recommendations-back" href="#discover">← Back to Browse Lots</a><a class="text-button" href="#moodboard">My reservations ↗</a></div>
+      <div class="stage-actions"><a class="back-link" id="recommendations-back" href="#discover">← Back to Browse Lots</a><a class="text-button" href="#moodboard">My Reservations ↗</a></div>
     </section>
+
     <div id="product-display" hidden>
       <div id="activation-banner" class="activation-banner" role="status" hidden></div>
       <div class="case-panel" data-reservation-ui>
-        <div class="case-head"><span class="eyebrow">AGGREGATED RESERVATION PROGRESS</span><strong id="case-meter-value" class="mono">0 / 6 units</strong></div>
-        <div id="case-meter" class="case-meter" role="progressbar" aria-label="Case progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="case-meter-fill"></i></div>
-        <div class="case-meta"><span id="case-remaining" class="mono">Remaining to activation: 6 units</span><span id="case-status-chip" class="status-chip stagnant">Stagnant</span></div>
+        <div class="case-head"><span class="eyebrow">ORDER PROGRESS</span><strong id="case-meter-value" class="mono">0 of 6 units reserved</strong></div>
+        <div id="case-meter" class="case-meter" role="progressbar" aria-label="Order progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="case-meter-fill"></i></div>
+        <div class="case-meta"><span id="case-remaining" class="mono">6 more units needed to reach the minimum order.</span><span id="case-status-chip" class="status-chip new">Newly listed</span></div>
       </div>
-      <div class="reservation-strip" data-reservation-ui><span id="reservation-progress"></span><div class="reserve-controls"><label class="qty-label">Units to reserve<input id="reserve-quantity" type="number" min="1" max="6" step="1" value="1" inputmode="numeric"></label><button id="reserve-product" class="button button-dark" type="button">Like and Reserve</button></div><small class="reserve-note">Reservation, not a paid order. A reservation is not a payment, and threshold reached does not mean goods have shipped.</small></div>
-      <p id="capsule-rule" class="capsule-rule" data-reservation-ui>Collective case: reservations are released if the target is unmet. Supplier approval is a separate step after activation.</p>
+      <div class="reservation-strip" data-reservation-ui><span id="reservation-progress"></span><div class="reserve-controls"><label class="qty-label">Units to reserve<input id="reserve-quantity" type="number" min="1" max="6" step="1" value="1" inputmode="numeric"></label><button id="reserve-product" class="button button-dark" type="button">Reserve units</button></div><small class="reserve-note">A reservation is free and is not a payment. The minimum order is the shared target for the lot, not the amount each shop must buy.</small></div>
+      <p id="capsule-rule" class="capsule-rule" data-reservation-ui>Minimum order means the shared reservation target for this lot, not the quantity each shop must buy. Reaching the minimum order does not mean payment or shipment. The supplier must approve the lot first.</p>
       <p id="drop-window" class="drop-window" data-reservation-ui role="status" hidden></p><div id="price-tiers" class="price-tiers" data-reservation-ui></div><p id="supplier-deadline" class="catalog-note" data-reservation-ui hidden></p><p id="reservation-feedback" class="catalog-note" data-reservation-ui role="status"></p>
       <div id="products" class="product-grid"></div><p id="product-empty" class="product-empty" hidden></p>
       <div class="interest-controls"><button type="button" data-interest="passed">← Skip</button><button type="button" data-interest="right">Like →</button><button type="button" data-interest="saved">Save ☆</button></div>
       <p id="catalog-source" class="catalog-note"></p>
     </div>
+
     <section class="page studio-page" data-page="inventory" hidden>
       <div class="studio-shell">
         <aside class="studio-sidebar">
           <div class="eyebrow">GEMDROP / SUPPLIER</div>
-          <h2 class="studio-mark">STOCK<br>CONTROL</h2>
+          <h2 class="studio-mark">Supplier<br>Dashboard</h2>
           <nav class="studio-nav" aria-label="Supplier sections">
-            <button type="button" class="studio-nav-item is-active" data-studio-nav="overview"><span>01</span> Stock Control</button>
-            <button type="button" class="studio-nav-item" data-studio-nav="inventory"><span>02</span> Lots</button>
-            <button type="button" class="studio-nav-item" data-studio-nav="audience"><span>03</span> Demand Intelligence</button>
+            <button type="button" class="studio-nav-item is-active" data-studio-nav="overview"><span>01</span> Overview</button>
+            <button type="button" class="studio-nav-item" data-studio-nav="inventory"><span>02</span> Inventory Lots</button>
+            <button type="button" class="studio-nav-item" data-studio-nav="intelligence"><span>03</span> Demand Intelligence</button>
             <button type="button" class="studio-nav-item" data-studio-nav="reservations"><span>04</span> Reservations</button>
           </nav>
-          <div class="mode-switch"><span class="eyebrow">DEMO MODE</span><div><span class="mode-btn is-active">Supplier</span><a class="mode-btn" href="#home">Buyer / Shop ↗</a></div></div>
+          <div class="mode-switch"><span class="eyebrow">DEMO MODE</span><div><span class="mode-btn is-active">Supplier</span><a class="mode-btn" href="#home">Retailer / Shop ↗</a></div></div>
           <p class="catalog-note">Sample catalogue · nine lots · <strong>DEMO DATA</strong>. All numbers come from recorded demo activity only.</p>
-          <a class="back-link" href="#home">← Buyer desk</a>
+          <a class="back-link" href="#home">← Retailer desk</a>
         </aside>
         <div class="studio-main">
           <section class="studio-section" id="studio-overview" data-studio-section="overview">
-            <div class="section-heading"><div><div class="eyebrow">SUPPLIER / STOCK CONTROL · HOMEPAGE</div><h1>YOUR STOCK IS SITTING. <em>LET'S GET IT MOVING.</em></h1><p>Existing wholesale lots, demand signals and collective reservations in one place. Sample inventory and sample prices are labelled DEMO DATA.</p></div><span id="inventory-source" class="demo-pill"></span></div>
-            <div class="mechanism-bar" aria-label="GEMDROP mechanism"><span>STOCK</span><b>→</b><span>DEMAND SIGNALS</span><b>→</b><span>AGGREGATED RESERVATIONS</span><b>→</b><span class="lime">LOT ACTIVATION</span></div>
+            <div class="section-heading"><div><div class="eyebrow">SUPPLIER / OVERVIEW</div><h1>Inventory and demand overview.</h1><p>Manage wholesale lots, understand retailer interest and monitor collective order progress.</p></div><span id="inventory-source" class="demo-pill"></span></div>
             <div id="stock-kpis" class="kpi-grid"></div>
-            <section class="demand-detected-wrap" aria-labelledby="demand-detected-title">
-              <div class="block-head"><span class="eyebrow">DEMAND DETECTED</span><h2 id="demand-detected-title">What you thought wouldn't sell is getting attention.</h2></div>
-              <div id="demand-detected" class="demand-detected"></div>
-            </section>
-            <section class="supplier-dashboard">
-              <div class="inventory-toolbar"><h2>Lot performance · sample floor</h2><div><button id="refresh-dashboard" class="text-button" type="button">Refresh ↻</button><button id="reset-demo" class="text-button demo-reset" type="button">Reset demo counters</button></div></div>
-              <p class="catalog-note">Want rate = likes / views. Saves are counted separately. With no views it shows “—”; we do not claim market demand from it. All numbers are from this demo sample only.</p>
-              <div id="dashboard-totals" class="dashboard-totals"></div>
-              <p id="overlooked-summary" class="overlooked-summary"></p>
-              <div class="dashboard-scroll"><table><thead><tr><th>Lot / sample</th><th>Views</th><th>Likes</th><th>Want rate</th><th>Saves</th><th data-reservation-ui>Reserved now / 6</th><th data-reservation-ui>Activation stage</th><th data-reservation-ui>Price now</th></tr></thead><tbody id="dashboard-rows"></tbody></table></div>
-              <p id="dashboard-error" class="form-error" role="alert"></p>
-            </section>
+            <div class="block-head"><span class="eyebrow">WORKING AREAS</span><h2>Three places to work.</h2></div>
+            <div class="area-grid">
+              <article class="area-card"><span class="eyebrow">01 / INVENTORY</span><h3>Add and manage wholesale lots.</h3><p>Upload a lot photo, add wholesale terms and let AI help categorise the lot with image tags and style detection.</p><button type="button" class="button button-dark" data-goto-studio="inventory">Open Inventory Lots ↗</button></article>
+              <article class="area-card"><span class="eyebrow">02 / DEMAND INTELLIGENCE</span><h3>See which lots attract retailer interest.</h3><p>Views, likes, saves and reservations are shown as different signals. Lot insights show what is moving.</p><button type="button" class="button button-dark" data-goto-studio="intelligence">Open Demand Intelligence ↗</button></article>
+              <article class="area-card"><span class="eyebrow">03 / RESERVATIONS</span><h3>Track collective order progress.</h3><p>See aggregated units reserved per lot, units still needed and the recent reservation activity history.</p><button type="button" class="button button-dark" data-goto-studio="reservations">Open Reservations ↗</button></article>
+            </div>
           </section>
-          <section class="studio-section" id="studio-inventory" data-studio-section="inventory">
-            <div class="section-heading"><div><div class="eyebrow">SUPPLIER / LOTS</div><h1>LOTS / <em>INVENTORY EXCHANGE.</em></h1><p>Every sample lot with stock, case target, wholesale price, reservations and status. Click a lot to open its intelligence view. DEMO DATA.</p></div></div>
+
+          <section class="studio-section" id="studio-inventory" data-studio-section="inventory" hidden>
+            <div class="section-heading"><div><div class="eyebrow">SUPPLIER / INVENTORY LOTS</div><h1>Inventory lots.</h1><p>Add and manage existing wholesale lots. AI helps categorise each lot from its photo with image tags and style detection. Sample inventory is labelled DEMO DATA.</p></div></div>
+            <details class="tool-block" open><summary>Add a lot from a photo</summary>
+              <form id="upload-form" class="upload-form"><p>Upload a lot photo and its wholesale terms. One model call reads the photo and adds AI-generated image tags and detected jewellery style. Then the lot joins the inventory list. Nothing is added if the tag check fails. Without an API key this shows an honest error.</p><div class="upload-fields"><label>Lot photo<input name="image" type="file" accept="image/jpeg,image/png,image/webp" required></label><label>Lot name<input name="name" maxlength="60" placeholder="New stock item" required></label><label>Wholesale price per unit (HKD)<input name="price" type="number" min="1" max="100000" step="1" value="300" required></label><label>Passcode (only if set)<input name="passcode" autocomplete="off"></label></div><button class="button button-dark" type="submit">Upload lot and detect style ↗</button><p id="upload-status" role="status"></p></form>
+            </details>
+            <details class="ai-panel"><summary>AI image tags and style detection (optional)</summary><p>Grouping uses fixed sample tags by default. Choose 1–9 lots and let a model read the visible style, colour, outline and occasion. These are AI-generated image tags, not a material test. They do not change sample prices or themes.</p><label><input type="checkbox" data-ai-consent="stock">I agree that the chosen sample images and lot IDs go to a large language model. No customer photo or personal data is sent.</label><button class="button button-dark" type="button" data-ai="stock">Generate AI image tags ↗</button><p id="ai-stock-status" role="status"></p><pre id="ai-stock-result"></pre></details>
             <div class="inventory-layout">
               <div class="inventory-panel"><div class="inventory-toolbar"><h2 id="inventory-count"></h2><button id="inventory-select-all" class="text-button" type="button">Select all / clear all</button></div><div id="inventory-products" class="inventory-grid"></div><p id="inventory-error" class="form-error" role="alert"></p></div>
-              <article id="product-insight" class="product-insight" aria-live="polite"><p class="catalog-note">Select a lot to see stock details, reservation history, interest over time and why it is flagged.</p></article>
             </div>
-            <details class="tool-block" open><summary>Add a lot from a photo (AI tagging, optional)</summary>
-              <form id="upload-form" class="upload-form"><p>One model call tags the photo, then the lot joins the sample floor. Nothing is added if the tag check fails. Without an API key this shows an honest error.</p><div class="upload-fields"><label>Photo<input name="image" type="file" accept="image/jpeg,image/png,image/webp" required></label><label>Design name<input name="name" maxlength="60" placeholder="New stock item" required></label><label>Price (HKD)<input name="price" type="number" min="1" max="100000" step="1" value="300" required></label><label>Passcode (only if set)<input name="passcode" autocomplete="off"></label></div><button class="button button-dark" type="submit">Add and tag ↗</button><p id="upload-status" role="status"></p></form>
-            </details>
-            <details class="ai-panel"><summary>AI / Product image visual tags (optional)</summary><p>Grouping uses fixed sample tags by default. Choose 1–9 lots and let a model read the visible style, colour, outline and occasion. The result shows on its own. It does not change sample prices or themes, and it does not judge material.</p><label><input type="checkbox" data-ai-consent="stock">I agree that the chosen sample images and lot IDs go to a large language model. No customer photo or personal data is sent.</label><button class="button button-dark" type="button" data-ai="stock">Model product tags ↗</button><p id="ai-stock-status" role="status"></p><pre id="ai-stock-result"></pre></details>
-            <div class="collection-block" id="studio-collections" data-studio-section="collections">
-              <div class="block-head"><span class="eyebrow">LOT GROUPS</span><h2>Group lots for a buyer collection.</h2><small class="muted">Groups use the fixed main style tag. Selection uses the ticks on Lots. Preview only; no campaign is saved.</small></div>
+            <div class="collection-block" id="studio-collections">
+              <div class="block-head"><span class="eyebrow">LOT GROUPS</span><h2>Group lots for a retailer collection.</h2><small class="muted">Groups use the fixed main style tag. Selection uses the ticks on the lots above. Preview only; no campaign is saved.</small></div>
               <div class="collection-toolbar"><label>Collection name<input id="collection-name" maxlength="40" placeholder="After Dark edit"></label><button id="generate-drops" class="button button-dark" type="button">Preview collection ↗</button></div>
               <div id="inventory-output" hidden><h2>Theme groups</h2><div id="inventory-drops" class="drop-grid"></div><details class="structured-output"><summary>Structured tags and groups JSON</summary><pre id="inventory-json"></pre></details></div>
             </div>
           </section>
-          <section class="studio-section" id="studio-audience" data-studio-section="audience">
-            <div class="section-heading"><div><div class="eyebrow">SUPPLIER / DEMAND INTELLIGENCE</div><h1>WHAT YOU THOUGHT WOULDN'T SELL IS <em>GETTING ATTENTION.</em></h1><p>Recorded sample signals only. Exposure, preference, intent, commitment and purchases are different things and stay separate.</p></div></div>
-            <div class="signal-defs">
-              <div><b>VIEWS = EXPOSURE</b><span>Recorded when a lot card is shown.</span></div>
-              <div><b>LIKES / SAVES = PREFERENCE</b><span>Interest, not a commitment to buy.</span></div>
-              <div><b>ENQUIRIES = INTENT</b><span>Not tracked in this demo.</span></div>
-              <div><b>RESERVATIONS = STATED COMMITMENT</b><span>Units a shop says it wants to join the case. Not a payment.</span></div>
-              <div><b>PURCHASES = COMPLETED TRANSACTION</b><span>Not tracked. No payment or shipping exists in this demo.</span></div>
-            </div>
-            <p id="signal-period" class="catalog-note"></p>
-            <div id="audience-insights" class="insight-grid"></div>
-            <p id="audience-note" class="catalog-note"></p>
-            <div class="block-head"><span class="eyebrow">LOT SIGNALS &amp; WHY FLAGGED</span><h2>What is moving, what is close, what is sitting.</h2></div>
+
+          <section class="studio-section" id="studio-intelligence" data-studio-section="intelligence" hidden>
+            <div class="section-heading"><div><div class="eyebrow">SUPPLIER / DEMAND INTELLIGENCE</div><h1>Demand intelligence.</h1><p>Understand which lots are attracting retailer interest. Views, likes, saves and reservations are different signals and stay separate. Never read a view or a like as a purchase.</p></div></div>
+            <section class="demand-detected-wrap" aria-labelledby="demand-detected-title">
+              <div class="block-head"><span class="eyebrow">DEMAND DETECTED</span><h2 id="demand-detected-title">Which lots are getting attention.</h2></div>
+              <div id="demand-detected" class="demand-detected"></div>
+            </section>
+            <section class="supplier-dashboard">
+              <div class="block-head"><span class="eyebrow">LOT INSIGHTS</span><h2>Lot performance</h2></div>
+              <div class="inventory-toolbar"><span class="catalog-note">Want rate = likes / views. Saves are counted separately. With no views it shows “—”; we do not claim market demand from it.</span><div><button id="refresh-dashboard" class="text-button" type="button">Refresh ↻</button><button id="reset-demo" class="text-button demo-reset" type="button">Reset demo counters</button></div></div>
+              <div id="dashboard-totals" class="dashboard-totals"></div>
+              <p id="overlooked-summary" class="overlooked-summary"></p>
+              <div class="dashboard-scroll"><table><thead><tr><th>Lot / sample</th><th>Views</th><th>Likes</th><th>Want rate</th><th>Saves</th><th data-reservation-ui>Units reserved</th><th data-reservation-ui>Status</th><th data-reservation-ui>Price now</th></tr></thead><tbody id="dashboard-rows"></tbody></table></div>
+              <p id="dashboard-error" class="form-error" role="alert"></p>
+            </section>
+            <div class="block-head"><span class="eyebrow">LOT INSIGHTS DETAIL</span><h2>Lot insights — stock, retailer interest and history.</h2><small class="muted">Select a lot in Inventory Lots to open its full insights here.</small></div>
+            <article id="product-insight" class="product-insight" aria-live="polite"><p class="catalog-note">Select a lot in Inventory Lots to see stock details, reservation history, retailer interest and why it is flagged.</p></article>
+            <div class="block-head"><span class="eyebrow">WHAT'S ATTRACTING INTEREST</span><h2>Lot signals and why flagged.</h2><small class="muted">What is moving, what is close to the minimum order and what has no recorded interest.</small></div>
             <div id="demand-signals" class="signal-list"></div>
+            <details class="tool-block"><summary>Audience signals by style, tone and occasion</summary>
+              <div class="signal-defs">
+                <div><b>VIEWS = EXPOSURE</b><span>Recorded when a lot card is shown.</span></div>
+                <div><b>LIKES / SAVES = PREFERENCE</b><span>Interest, not a commitment to buy.</span></div>
+                <div><b>ENQUIRIES = INTENT</b><span>Not tracked in this demo.</span></div>
+                <div><b>RESERVATIONS = STATED COMMITMENT</b><span>Units a shop says it wants to join the lot. Not a payment.</span></div>
+                <div><b>PURCHASES = COMPLETED TRANSACTION</b><span>Not tracked. No payment or shipping exists in this demo.</span></div>
+              </div>
+              <p id="signal-period" class="catalog-note"></p>
+              <div id="audience-insights" class="insight-grid"></div>
+              <p id="audience-note" class="catalog-note"></p>
+            </details>
           </section>
-          <section class="studio-section" id="studio-reservations" data-studio-section="reservations">
-            <div class="section-heading"><div><div class="eyebrow">SUPPLIER / RESERVATIONS</div><h1>AGGREGATED <em>RESERVATIONS.</em></h1><p>Units reserved per lot and recent reservation activity. Suppliers never see shop names, contact details or individual shop reservations.</p></div></div>
+
+          <section class="studio-section" id="studio-reservations" data-studio-section="reservations" hidden>
+            <div class="section-heading"><div><div class="eyebrow">SUPPLIER / RESERVATIONS</div><h1>Reservations and order progress.</h1><p>Aggregated reservations and progress toward each lot's minimum order. Suppliers never see shop names, contact details or individual shop reservations.</p></div></div>
+            <div class="block-head"><span class="eyebrow">AGGREGATED RESERVATIONS</span><h2>Units reserved per lot and progress towards the minimum order.</h2></div>
             <div id="supplier-reservations" class="supplier-reservations"></div>
-            <div class="block-head"><span class="eyebrow">RECENT RESERVATION EVENTS</span><h2>Aggregate activity log</h2></div>
-            <div id="reservation-activity" class="activity-log"></div>
-            <p class="catalog-note">A reservation is not a payment. Threshold reached does not mean money was collected or goods shipped. Supplier approval is a separate next step.</p>
+            <p class="catalog-note">Reservations are not completed sales, paid orders or confirmed shipments. Reaching the minimum order does not mean money was collected or goods were shipped. Supplier approval is a separate next step.</p>
+            <details class="tool-block"><summary>Reservation activity history</summary>
+              <p class="catalog-note">Recent reservation units and cancellations. Totals only; no shop identity.</p>
+              <div id="reservation-activity" class="activity-log"></div>
+            </details>
           </section>
         </div>
       </div>
     </section>
   </main>
-  <footer><div class="footer-inner"><a class="brand" href="#home">gemdrop<span>◆</span></a><p>WHOLESALE STOCK EXCHANGE · SMALLER SHOPS. COLLECTIVE BUYING POWER.</p></div><div class="footer-bottom"><span>GEMDROP / STOCK → DEMAND SIGNALS → AGGREGATED RESERVATIONS → LOT ACTIVATION</span><span>Sample lots are labelled DEMO DATA · reservations are not payments</span></div></footer>
+  <footer><div class="footer-inner"><a class="brand" href="#home">gemdrop<span>◆</span></a><p>WHOLESALE STOCK EXCHANGE · SMALLER SHOPS. COLLECTIVE BUYING POWER.</p></div><div class="footer-bottom"><span>GEMDROP / STOCK → RETAILER RESERVATIONS → SHARED LOT PROGRESS → MINIMUM ORDER</span><span>Sample lots are labelled DEMO DATA · reservations are not payments</span></div></footer>
 </body>
 </html>
